@@ -124,6 +124,20 @@ test('skills/ contains zero harness-specific references', () => {
   }
 })
 
+test('skills/ contains zero deprecated organizer folder names or activity.jsonl references', () => {
+  const files = collectAllFiles(SKILLS_ROOT)
+  const forbidden = /\bactivity\.jsonl\b|organizer\/goals\b|organizer\/tacticals\b|\btacticals\b|--organizer-dir\b/i
+  for (const filePath of files) {
+    const content = readFileSync(filePath, 'utf8')
+    const match = forbidden.exec(content)
+    assert.equal(
+      match,
+      null,
+      `Deprecated organizer reference '${match?.[0]}' found in ${path.relative(REPO_ROOT, filePath)}`
+    )
+  }
+})
+
 test('vault-lock enforces human-only privacy boundary with no scripts directory', () => {
   const vaultLockDir = path.join(SKILLS_ROOT, 'vault-lock')
   const scriptsDir = path.join(vaultLockDir, 'scripts')

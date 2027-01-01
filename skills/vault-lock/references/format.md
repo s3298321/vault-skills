@@ -84,7 +84,7 @@ Placed inside any private directory as `<dir>/.vlock-private` (UTF-8 JSON):
 
 ## 4. Encrypted File Envelope (`<filename>.vlock`)
 
-Files are stored in place with the `.vlock` suffix appended to the logical filename (e.g., `notes.md.vlock`, `Goal--gol_1.json.vlock`). The binary format carries **0% base64 payload bloat** (`ciphertext.length === plaintext.length`):
+Files are stored in place with the `.vlock` suffix appended to the logical filename (e.g., `notes.md.vlock`, `Run a 10K--sg_1.json.vlock`). The binary format carries **0% base64 payload bloat** (`ciphertext.length === plaintext.length`):
 
 ```text
 Offset                 Length       Field

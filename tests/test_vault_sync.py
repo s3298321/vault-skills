@@ -161,7 +161,7 @@ class TestVaultSync(unittest.TestCase):
             {'Path': '.agents/skills/vault-organizer/SKILL.md', 'Size': 700},
             {'Path': '.kb/notes.md', 'Size': 200},
             {'Path': 'workspace/proj-a/AGENTS.md', 'Size': 300},
-            {'Path': 'organizer/tacticals/Task--t1.json', 'Size': 400},
+            {'Path': 'organizer/tactical-goals/Task--tg_1.json', 'Size': 400},
         ]
         summary = dict((name, (count, total)) for name, count, total in mod.summarize_inventory(rows, roots))
         self.assertEqual(summary['.agents/skills'], (2, 1200))

@@ -6,7 +6,7 @@ A standalone, harness-agnostic ensemble of [Agent Skills](https://agentskills.io
 
 | Skill | What it provides |
 | --- | --- |
-| [`vault-organizer`](skills/vault-organizer/SKILL.md) | Opinionated vault folder layout (`.kb/`, `documents/`, `temp/`, `workspace/`, `organizer/`), three-tier personal planning model (Purposes → Strategic Goals → Tacticals), Kanban flow, review cadences, authoritative JSON schemas (`references/schema.md`), and zero-dep `init-vault.mjs` / `validate-organizer.mjs` scripts. |
+| [`vault-organizer`](skills/vault-organizer/SKILL.md) | Opinionated vault folder layout (`.kb/`, `documents/`, `temp/`, `workspace/`, `organizer/`), three-tier personal planning model (Purposes → Strategic Goals → Tactical Goals), Kanban flow, review cadences, authoritative JSON schemas (`references/schema.md`), and zero-dep `init-vault.mjs` / `validate-organizer.mjs` scripts. |
 | [`vault-lock`](skills/vault-lock/SKILL.md) | Human-only privacy boundary rules for `.vlock`, `.vlock-vault`, and `.vlock-private` files (agents never decrypt/modify/delete or ask for passwords; filenames/titles remain readable) plus the open post-quantum Vault Lock v1 binary specification (`references/format.md`). |
 | [`vault-remote-sync`](skills/vault-remote-sync/SKILL.md) | Hardened, backend-agnostic two-way `rclone bisync` controller (`scripts/vault-sync.py`), `.vaultignore` / `settings.json` / LaunchAgent templates (`assets/`), and multi-agent concurrent editing hygiene. |
 
@@ -35,7 +35,7 @@ Initialize a fresh vault directory idempotently:
 node skills/vault-organizer/scripts/init-vault.mjs /path/to/your/vault
 ```
 
-Validate organizer JSON integrity, parent links, filename alignment, and optional `activity.jsonl`:
+Validate organizer JSON integrity, parent links, and filename alignment:
 
 ```bash
 node skills/vault-organizer/scripts/validate-organizer.mjs /path/to/your/vault --json

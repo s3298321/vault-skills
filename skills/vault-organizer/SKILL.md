@@ -5,7 +5,7 @@ description: Opinionated vault folder layout (.kb, documents, temp, workspace, o
 
 # Vault Organizer — Structure & Personal Planning Guide
 
-Vault is is a folder structured and managed in a specific way described below.
+A vault is a folder structured and managed in a specific way described below.
 
 Use this skill whenever helping the user structure a personal vault, organize projects and knowledge, or plan, review, coach, and manage personal work in `organizer/`.
 
@@ -24,7 +24,7 @@ A vault organizes personal work into five core folders plus root `AGENTS.md` and
 | `temp/` | Temporary files, scratch drafts, and disposable artifacts safe to lose. |
 | `workspace/` | Active projects, issues, and initiatives, **one folder per topic**. |
 | `workspace/_archive/` | Completed, retired, or inactive project folders preserved for historical context. |
-| `organizer/` | File-backed personal planning entities (`purposes/`, `goals/`, `tacticals/`). |
+| `organizer/` | File-backed personal planning entities (`purposes/`, `strategic-goals/`, `tactical-goals/`). |
 
 ### Workspace Project Conventions
 - **Folder naming:** Descriptive and short, **no more than 5 words**, always **lowercase separated by hyphens** (e.g., `home-network-upgrade`).
@@ -40,9 +40,9 @@ Organizer structures personal execution across three altitudes:
 
 ### Tier 1: Purpose (`organizer/purposes/` — *Why*, enduring life compass)
 - **What it is:** A stable, overarching life purpose (most people keep **2–4**).
-- **How to work with it:** Capture guiding principles in `definition` and use its **Journal** for ongoing steering reflections (*"what matters right now?"*, *"where am I drifting?"*, *"which Strategic Goals should start, pause, or pivot?"*). Broad directions without a finish line stay in Purpose journals rather than becoming vague goals.
+- **How to work with it:** Capture guiding principles in `definition` and use its **Journal** for ongoing steering reflections (*"what matters right now?"*, *"where am I drifting?"*, *"which Strategic Goals should start, pause, or pivot?"*). Broad directions without a finish line stay in Purpose journals rather than becoming vague Strategic Goals.
 
-### Tier 2: Strategic Goal (`organizer/goals/` — *What & measurable outcome*)
+### Tier 2: Strategic Goal (`organizer/strategic-goals/` — *What & measurable outcome*)
 - **What it is:** A concrete, achievable, measurable medium-to-long-term commitment nested under a `purposeId` (or `null`).
 - **Required clarity:**
   - **Definition:** Scope, strategy, key constraints.
@@ -50,15 +50,15 @@ Organizer structures personal execution across three altitudes:
   - **Target Date:** Concrete `YYYY-MM-DD` horizon. Moderate tolerance for deliberate pivots — always log pivot rationale in the Strategic Goal's journal.
   - **Status:** `active` or `archived`.
 
-### Tier 3: Tactical Goal (`organizer/tacticals/` — *How & concrete delivery*)
+### Tier 3: Tactical Goal (`organizer/tactical-goals/` — *How & concrete delivery*)
 - **What it is:** A short-to-medium horizon deliverable or recurring practice with a rigid timeline.
-- **Goal-linked (`strategicGoalId` set):** Advances a Strategic Goal; should have a concrete `targetDate`, unless the absence of it is explained in its journal.
+- **Linked to a Strategic Goal (`strategicGoalId` set):** Advances a Strategic Goal; should have a concrete `targetDate`, unless the absence of it is explained in its journal.
 - **Standalone (`strategicGoalId: null`):** One-off errands or small tasks outside any long-term strategy; `targetDate` optional.
 - **Key fields:**
-  - **Objective:** Crisp deliverable or recurring cadence + trigger cue. If the first concrete action isn't obvious, the tactical goal is to vague, so before that the goal is actually research and clarification, which can be a valid tactical goal in itself.
+  - **Objective:** Crisp deliverable or recurring cadence + trigger cue. If the first concrete action isn't obvious, the Tactical Goal is too vague, so before that the Tactical Goal is actually research and clarification, which can be a valid Tactical Goal in itself.
   - **Result:** Concrete deliverable proof or outcome upon completion.
   - **Associations:** Link vault files/folders (`source: "filesystem"`, vault-relative paths under `workspace/`, `documents/`, `.kb/`, etc.) *to* the Tactical Goal. Keep files organized naturally in the vault; attach paths to organizer items, never vice versa.
-  - **Actions:** Lightweight per-tactical steps (`{ id, label, dueAt, status }`, where `dueAt` is `null`, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` and `status` is `planned | done | cancelled`). Actions never automatically change the Tactical's Kanban `state`.
+  - **Actions:** Lightweight steps within a Tactical Goal (`{ id, label, dueAt, status }`, where `dueAt` is `null`, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` and `status` is `planned | done | cancelled`). Actions never automatically change the Tactical Goal's Kanban `state`.
 
 ---
 
@@ -79,9 +79,9 @@ Organizer structures personal execution across three altitudes:
 
 - **Journaling:** Prefer appending concise timestamped `JournalEntry` objects to `journal[]` rather than rewriting older entries so the decision trail remains intact.
 - **Daily check-in:** Inspect `requires_action` (sorted by nearest `targetDate`) and `requires_routine`; pick **priorities** for today; flag any `waiting` item whose follow-up date arrived.
-- **Weekly review:** Audit `waiting`, audit `requires_action` & `requires_routine`, scan `benched`, verify every `active` Strategic Goal has at least one live Tactical, and log brief progress entries on active Strategic Goals only if some meaningful progress was made.
+- **Weekly review:** Audit `waiting`, audit `requires_action` & `requires_routine`, scan `benched`, verify every `active` Strategic Goal has at least one live Tactical Goal, and log brief progress entries on active Strategic Goals only if some meaningful progress was made.
 - **Monthly reset:** Revisit Purposes, evaluate active Strategic Goals against `result` and `targetDate` (continue, pivot with rationale, or archive), think if the strategy is still the best we can do.
-- **Anti-patterns:** Vague Strategic Goals (disguised directions), unanchored routines without cadence/cue, and over-planning dozens of speculative distant tactical goals.
+- **Anti-patterns:** Vague Strategic Goals (disguised directions), unanchored routines without cadence/cue, and over-planning dozens of speculative distant Tactical Goals.
 
 ---
 
@@ -96,15 +96,15 @@ Follow these rules whenever creating, editing, or deleting organizer files:
 3. **Independent archiving:** Archiving (`status: "archived"`) is independent and non-cascading across Purposes, Strategic Goals, and Tactical Goals.
 4. **Safe deletion & locked files (`.json.vlock`):**
    - Deleting a Strategic Goal sets `strategicGoalId: null` on its non-locked Tactical Goals.
-   - Deleting a Purpose deletes its non-locked child Goals and unlinks their non-locked Tactical Goals — **and MUST be refused whenever ANY `.json.vlock` file exists in `organizer/goals/`**, because agents cannot read locked file contents to determine which Purpose they belong to.
+   - Deleting a Purpose deletes its non-locked child Strategic Goals and unlinks their non-locked Tactical Goals — **and MUST be refused whenever ANY `.json.vlock` file exists in `organizer/strategic-goals/`**, because agents cannot read locked file contents to determine which Purpose they belong to.
    - Locked sibling files (`<safe-title>--<id>.json.vlock`) follow **`vault-lock`** rules: you may read `<safe-title>` and `<id>` from filenames for structural context (such as displaying a locked parent's name), but you must **never** open, decrypt, modify, overwrite, or delete `.vlock` files.
 5. **Deterministic scripts (when shell access is available):**
    - Scaffold a new vault idempotently:
      ```bash
-     node scripts/init-vault.mjs <vault-dir> [--organizer-dir organizer]
+     node scripts/init-vault.mjs <vault-dir>
      ```
    - Validate schema integrity, ID uniqueness, parent links and filename alignment after batch or structural edits:
      ```bash
-     node scripts/validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]
+     node scripts/validate-organizer.mjs <vault-dir> [--json]
      ```
    *(Resolve `scripts/...` relative to this skill's directory.)*

@@ -1,20 +1,20 @@
 #!/usr/bin/env node
 /**
- * Deterministic planner integrity validator for vault-organizer.
+ * Deterministic organizer integrity validator for vault-organizer.
  * Zero external dependencies — Node.js >= 20 ESM.
  *
  * PRIVACY INVARIANT: Never opens or reads `.vlock` files. Locked entity IDs are
  * parsed strictly from `<safe-title>--<id>.json.vlock` filenames.
  *
  * Usage:
- *   node validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]
+ *   node validate-organizer.mjs <vault-dir> [--json]
  */
 
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const DEFAULT_ORGANIZER_DIR = 'organizer'
+const ORGANIZER_DIR = 'organizer'
 const MAX_TITLE_FILENAME_LEN = 80
 const MAX_ENTITY_ID_LEN = 128
 const VALID_ENTITY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -27,7 +27,7 @@ const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 
 const VALID_STATUSES = new Set(['active', 'archived'])
-const VALID_TACTICAL_STATES = new Set([
+const VALID_TACTICAL_GOAL_STATES = new Set([
   'requires_action',
   'action_planned',
   'requires_routine',
@@ -36,28 +36,6 @@ const VALID_TACTICAL_STATES = new Set([
   'done'
 ])
 const VALID_ACTION_STATUSES = new Set(['planned', 'done', 'cancelled'])
-const VALID_LOG_ACTORS = new Set(['user', 'agent'])
-const VALID_LOG_ENTITY_TYPES = new Set(['purpose', 'goal', 'tactical'])
-const VALID_LOG_ACTIONS = new Set([
-  'created',
-  'updated',
-  'archived',
-  'unarchived',
-  'state_changed',
-  'target_date_added',
-  'target_date_changed',
-  'target_date_removed',
-  'reparented',
-  'deleted',
-  'journal_added',
-  'journal_updated',
-  'journal_deleted',
-  'association_added',
-  'association_removed',
-  'action_added',
-  'action_updated',
-  'action_deleted'
-])
 
 export function sanitizeFilenameTitle(title) {
   if (typeof title !== 'string') return 'untitled'
@@ -156,21 +134,6 @@ function isValidDueAt(value) {
   const hour = Number(m[4])
   const minute = Number(m[5])
   return isRealCalendarDate(m[1], m[2], m[3]) && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
-}
-
-function normalizeRelSubdir(raw) {
-  if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0') || path.isAbsolute(raw)) {
-    throw new Error(`Invalid relative organizer directory: ${raw}`)
-  }
-  const parts = raw
-    .trim()
-    .replaceAll('\\', '/')
-    .split('/')
-    .filter((seg) => seg !== '' && seg !== '.')
-  if (parts.length === 0 || parts.includes('..')) {
-    throw new Error(`Invalid relative organizer directory: ${raw}`)
-  }
-  return parts.join('/')
 }
 
 function isPlainObject(value) {
@@ -314,7 +277,7 @@ function validateEntityObject(collection, obj, parsedFilename, relFile, addError
     if (typeof obj.definition !== 'string') {
       addError('INVALID_FIELD', relFile, '`definition` must be a string.')
     }
-  } else if (collection === 'goals') {
+  } else if (collection === 'strategic-goals') {
     if (obj.purposeId !== null && !isValidEntityId(obj.purposeId)) {
       addError('INVALID_FIELD', relFile, '`purposeId` must be null or a valid entity ID.')
     }
@@ -327,7 +290,7 @@ function validateEntityObject(collection, obj, parsedFilename, relFile, addError
     if (obj.targetDate !== null && !isValidDateOnly(obj.targetDate)) {
       addError('INVALID_FIELD', relFile, '`targetDate` must be null or a valid YYYY-MM-DD date.')
     }
-  } else if (collection === 'tacticals') {
+  } else if (collection === 'tactical-goals') {
     if (obj.strategicGoalId !== null && !isValidEntityId(obj.strategicGoalId)) {
       addError('INVALID_FIELD', relFile, '`strategicGoalId` must be null or a valid entity ID.')
     }
@@ -340,68 +303,11 @@ function validateEntityObject(collection, obj, parsedFilename, relFile, addError
     if (obj.targetDate !== null && !isValidDateOnly(obj.targetDate)) {
       addError('INVALID_FIELD', relFile, '`targetDate` must be null or a valid YYYY-MM-DD date.')
     }
-    if (!VALID_TACTICAL_STATES.has(obj.state)) {
-      addError('INVALID_FIELD', relFile, `Invalid tactical \`state\`: ${String(obj.state)}.`)
+    if (!VALID_TACTICAL_GOAL_STATES.has(obj.state)) {
+      addError('INVALID_FIELD', relFile, `Invalid tactical goal \`state\`: ${String(obj.state)}.`)
     }
     validateAssociationsArray(obj.associations, relFile, addError)
     validateActionsArray(obj.actions, relFile, addError)
-  }
-}
-
-function validateActivityLog(plannerAbs, plannerDirRel, addError) {
-  const logAbs = path.join(plannerAbs, 'activity.jsonl')
-  const relFile = `${plannerDirRel}/activity.jsonl`
-  let st
-  try {
-    st = lstatSync(logAbs)
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return
-    throw err
-  }
-  if (st.isSymbolicLink()) {
-    addError('SYMLINK_FORBIDDEN', relFile, 'activity.jsonl must not be a symlink.')
-    return
-  }
-  if (!st.isFile()) {
-    addError('INVALID_ACTIVITY_LOG', relFile, 'activity.jsonl must be a regular file.')
-    return
-  }
-
-  const lines = readFileSync(logAbs, 'utf8').split(/\r?\n/u)
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i].trim()
-    if (!raw) continue
-    let entry
-    try {
-      entry = JSON.parse(raw)
-    } catch {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: invalid JSON.`)
-      continue
-    }
-    if (!isPlainObject(entry)) {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: entry must be a JSON object.`)
-      continue
-    }
-    if (typeof entry.id !== 'string' || !entry.id.trim()) {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: missing string \`id\`.`)
-    }
-    if (!isValidIsoTimestamp(entry.timestamp)) {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: invalid \`timestamp\`.`)
-    }
-    if (!VALID_LOG_ACTORS.has(entry.actor)) {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: invalid \`actor\` (${String(entry.actor)}).`)
-    }
-    if (!VALID_LOG_ACTIONS.has(entry.action)) {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: invalid \`action\` (${String(entry.action)}).`)
-    }
-    if (!VALID_LOG_ENTITY_TYPES.has(entry.entityType)) {
-      addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: invalid \`entityType\` (${String(entry.entityType)}).`)
-    }
-    for (const field of ['entityId', 'entityTitle', 'summary']) {
-      if (typeof entry[field] !== 'string') {
-        addError('INVALID_ACTIVITY_LOG', relFile, `Line ${i + 1}: \`${field}\` must be a string.`)
-      }
-    }
   }
 }
 
@@ -413,12 +319,17 @@ function dirHasPrivateMarker(dirAbs) {
   }
 }
 
-export function validateOrganizer(vaultDir, options = {}) {
-  const organizerDirRel = normalizeRelSubdir(options.organizerDir ?? DEFAULT_ORGANIZER_DIR)
+export function validateOrganizer(vaultDir) {
+  const organizerDirRel = ORGANIZER_DIR
   const resolvedVault = path.resolve(vaultDir)
   const errors = []
   const warnings = []
-  const counts = { purposes: 0, goals: 0, tacticals: 0, locked: 0 }
+  const counts = { purposes: 0, strategicGoals: 0, tacticalGoals: 0, locked: 0 }
+  const countKeys = {
+    purposes: 'purposes',
+    'strategic-goals': 'strategicGoals',
+    'tactical-goals': 'tacticalGoals'
+  }
 
   const addError = (code, file, message) => errors.push({ code, file, message })
   const addWarning = (code, file, message) => warnings.push({ code, file, message })
@@ -437,47 +348,36 @@ export function validateOrganizer(vaultDir, options = {}) {
   const realVault = realpathSync(resolvedVault)
   let organizerSubtreePrivate = dirHasPrivateMarker(realVault)
 
-  // Check every prefix segment of organizerDirRel for symlinks and .vlock-private markers
-  let organizerCursor = realVault
-  let organizerExists = true
-  for (const seg of organizerDirRel.split('/')) {
-    organizerCursor = path.join(organizerCursor, seg)
-    try {
-      const st = lstatSync(organizerCursor)
-      if (st.isSymbolicLink()) {
-        addError('SYMLINK_FORBIDDEN', organizerDirRel, `Organizer path must not contain a symlink: ${organizerDirRel}`)
-        return { ok: false, organizerRoot: organizerCursor, counts, errors, warnings }
-      }
-      if (!st.isDirectory()) {
-        addError('INVALID_ORGANIZER_ROOT', organizerDirRel, `Organizer path is not a directory: ${organizerDirRel}`)
-        return { ok: false, organizerRoot: organizerCursor, counts, errors, warnings }
-      }
-      if (dirHasPrivateMarker(organizerCursor)) {
-        organizerSubtreePrivate = true
-      }
-    } catch (err) {
-      if (err && err.code === 'ENOENT') {
-        organizerExists = false
-        break
-      }
-      throw err
+  const organizerAbs = path.join(realVault, organizerDirRel)
+  try {
+    const st = lstatSync(organizerAbs)
+    if (st.isSymbolicLink()) {
+      addError('SYMLINK_FORBIDDEN', organizerDirRel, `Organizer path must not be a symlink: ${organizerDirRel}`)
+      return { ok: false, organizerRoot: organizerAbs, counts, errors, warnings }
     }
-  }
-
-  const organizerAbs = path.resolve(realVault, ...organizerDirRel.split('/'))
-  if (!organizerExists) {
-    return { ok: true, organizerRoot: organizerAbs, counts, errors, warnings }
+    if (!st.isDirectory()) {
+      addError('INVALID_ORGANIZER_ROOT', organizerDirRel, `Organizer path is not a directory: ${organizerDirRel}`)
+      return { ok: false, organizerRoot: organizerAbs, counts, errors, warnings }
+    }
+    if (dirHasPrivateMarker(organizerAbs)) {
+      organizerSubtreePrivate = true
+    }
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return { ok: true, organizerRoot: organizerAbs, counts, errors, warnings }
+    }
+    throw err
   }
 
   const knownIds = {
     purposes: new Set(),
-    goals: new Set(),
-    tacticals: new Set()
+    'strategic-goals': new Set(),
+    'tactical-goals': new Set()
   }
-  const loadedGoals = []
-  const loadedTacticals = []
+  const loadedStrategicGoals = []
+  const loadedTacticalGoals = []
 
-  for (const collection of ['purposes', 'goals', 'tacticals']) {
+  for (const collection of ['purposes', 'strategic-goals', 'tactical-goals']) {
     const colRel = `${organizerDirRel}/${collection}`
     const colAbs = path.join(organizerAbs, collection)
     let colStat
@@ -530,7 +430,7 @@ export function validateOrganizer(vaultDir, options = {}) {
         continue
       }
 
-      counts[collection] += 1
+      counts[countKeys[collection]] += 1
       let obj
       try {
         obj = JSON.parse(readFileSync(fileAbs, 'utf8'))
@@ -541,29 +441,25 @@ export function validateOrganizer(vaultDir, options = {}) {
 
       validateEntityObject(collection, obj, parsed, fileRel, addError, addWarning)
       if (isPlainObject(obj)) {
-        if (collection === 'goals') loadedGoals.push({ obj, fileRel })
-        if (collection === 'tacticals') loadedTacticals.push({ obj, fileRel })
+        if (collection === 'strategic-goals') loadedStrategicGoals.push({ obj, fileRel })
+        if (collection === 'tactical-goals') loadedTacticalGoals.push({ obj, fileRel })
       }
     }
   }
 
-  for (const { obj, fileRel } of loadedGoals) {
+  for (const { obj, fileRel } of loadedStrategicGoals) {
     if (typeof obj.purposeId === 'string' && !knownIds.purposes.has(obj.purposeId)) {
-      addError('BROKEN_PARENT_LINK', fileRel, `Goal references missing purposeId '${obj.purposeId}'.`)
+      addError('BROKEN_PARENT_LINK', fileRel, `Strategic goal references missing purposeId '${obj.purposeId}'.`)
     }
   }
-  for (const { obj, fileRel } of loadedTacticals) {
-    if (typeof obj.strategicGoalId === 'string' && !knownIds.goals.has(obj.strategicGoalId)) {
+  for (const { obj, fileRel } of loadedTacticalGoals) {
+    if (typeof obj.strategicGoalId === 'string' && !knownIds['strategic-goals'].has(obj.strategicGoalId)) {
       addError(
         'BROKEN_PARENT_LINK',
         fileRel,
-        `Tactical references missing strategicGoalId '${obj.strategicGoalId}'.`
+        `Tactical goal references missing strategicGoalId '${obj.strategicGoalId}'.`
       )
     }
-  }
-
-  if (!organizerSubtreePrivate) {
-    validateActivityLog(organizerAbs, organizerDirRel, addError)
   }
 
   return {
@@ -577,17 +473,13 @@ export function validateOrganizer(vaultDir, options = {}) {
 
 function parseCliArgs(argv) {
   let vaultDir = null
-  let organizerDir = DEFAULT_ORGANIZER_DIR
   let jsonOutput = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--organizer-dir') {
-      organizerDir = argv[++i]
-      if (!organizerDir) throw new Error('Missing value for --organizer-dir')
-    } else if (arg === '--json') {
+    if (arg === '--json') {
       jsonOutput = true
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]')
+      console.log('Usage: node validate-organizer.mjs <vault-dir> [--json]')
       process.exit(0)
     } else if (arg.startsWith('-')) {
       throw new Error(`Unknown option: ${arg}`)
@@ -598,22 +490,22 @@ function parseCliArgs(argv) {
     }
   }
   if (!vaultDir) {
-    throw new Error('Usage: node validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]')
+    throw new Error('Usage: node validate-organizer.mjs <vault-dir> [--json]')
   }
-  return { vaultDir, organizerDir, jsonOutput }
+  return { vaultDir, jsonOutput }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { vaultDir, organizerDir, jsonOutput } = parseCliArgs(process.argv.slice(2))
-    const result = validateOrganizer(vaultDir, { organizerDir })
+    const { vaultDir, jsonOutput } = parseCliArgs(process.argv.slice(2))
+    const result = validateOrganizer(vaultDir)
     if (jsonOutput) {
       console.log(JSON.stringify(result, null, 2))
     } else {
       console.log(
         `Organizer validation: ${result.ok ? 'OK' : 'FAILED'} ` +
-          `(purposes=${result.counts.purposes}, goals=${result.counts.goals}, ` +
-          `tacticals=${result.counts.tacticals}, locked=${result.counts.locked})`
+          `(purposes=${result.counts.purposes}, strategic-goals=${result.counts.strategicGoals}, ` +
+          `tactical-goals=${result.counts.tacticalGoals}, locked=${result.counts.locked})`
       )
       for (const err of result.errors) {
         console.error(`  ERROR [${err.code}] ${err.file}: ${err.message}`)

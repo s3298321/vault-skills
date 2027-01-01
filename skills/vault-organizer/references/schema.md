@@ -1,6 +1,6 @@
 # Vault Organizer — File & JSON Schema Reference
 
-This document is the authoritative data specification for `<vault>/organizer/` (or a custom organizer folder declared in root `AGENTS.md`).
+This document is the authoritative data specification for `<vault>/organizer/`.
 
 ---
 
@@ -10,9 +10,9 @@ This document is the authoritative data specification for `<vault>/organizer/` (
 organizer/
 ├── purposes/
 │   └── <safe-title>--<id>.json         (or .json.vlock if locked)
-├── goals/
+├── strategic-goals/
 │   └── <safe-title>--<id>.json         (or .json.vlock if locked)
-└── tacticals/
+└── tactical-goals/
     └── <safe-title>--<id>.json         (or .json.vlock if locked)
 ```
 
@@ -24,8 +24,8 @@ organizer/
 - Regex: `^[A-Za-z0-9][A-Za-z0-9._-]*$`
 - Length: `1` to `128` characters
 - Forbidden substrings: `..` and `--`
-- Recommended generators: UUIDv4 (hyphens are single `-`) or compact prefixed random IDs such as `pur_<8hex>`, `gol_<8hex>`, `tac_<8hex>`.
-- IDs MUST be unique within each collection (`purposes`, `goals`, `tacticals`), including across locked `.json.vlock` siblings.
+- Recommended generators: UUIDv4 (hyphens are single `-`) or compact prefixed random IDs such as `pur_<8hex>`, `sg_<8hex>`, `tg_<8hex>`.
+- IDs MUST be unique within each collection (`purposes`, `strategic-goals`, `tactical-goals`), including across locked `.json.vlock` siblings.
 
 ### Filename Convention
 `<safe-title>--<id>.json` (plaintext) or `<safe-title>--<id>.json.vlock` (locked via `vault-lock`).
@@ -88,14 +88,14 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `createdAt` | `string` | ISO-8601 timestamp |
 | `updatedAt` | `string` | ISO-8601 timestamp (bump on every edit) |
 
-### 4.2 Strategic Goal (`organizer/goals/<safe-title>--<id>.json`)
+### 4.2 Strategic Goal (`organizer/strategic-goals/<safe-title>--<id>.json`)
 
 ```json
 {
-  "id": "gol_run10k",
+  "id": "sg_run10k",
   "purposeId": "pur_health",
   "title": "Run a 10K under 50 minutes",
-  "definition": "Build aerobic base over 12 weeks; out of scope: marathon volume.",
+  "definition": "Build aerobic base over 12 weeks; 3-4 runs per week.",
   "result": "Timed 10K run under 50:00.",
   "targetDate": "2027-04-01",
   "status": "active",
@@ -111,7 +111,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `id` | `string` | Valid entity ID; matches filename `<id>` |
 | `purposeId` | `string \| null` | `null` or ID of an existing Purpose (plaintext or `.json.vlock`) |
 | `title` | `string` | Non-empty |
-| `definition` | `string` | Scope, strategy, premortem risks, non-goals |
+| `definition` | `string` | Scope, strategy, key constraints |
 | `result` | `string` | Measurable finish condition or achieved outcome |
 | `targetDate` | `string \| null` | `null` or `"YYYY-MM-DD"` |
 | `status` | `"active" \| "archived"` | Non-cascading |
@@ -119,12 +119,12 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `private` | `boolean` | `false` for plaintext `.json` files |
 | `createdAt` / `updatedAt` | `string` | ISO-8601 timestamps |
 
-### 4.3 Tactical (`organizer/tacticals/<safe-title>--<id>.json`)
+### 4.3 Tactical Goal (`organizer/tactical-goals/<safe-title>--<id>.json`)
 
 ```json
 {
-  "id": "tac_plan",
-  "strategicGoalId": "gol_run10k",
+  "id": "tg_plan",
+  "strategicGoalId": "sg_run10k",
   "title": "Draft 12-week training schedule",
   "objective": "Write weekly mileage and interval plan in workspace/running-plan.",
   "result": "",
@@ -166,10 +166,10 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `objective` | `string` | Concrete deliverable or routine cadence/trigger |
 | `result` | `string` | Proof of delivery / completion outcome |
 | `targetDate` | `string \| null` | `null` or `"YYYY-MM-DD"` |
-| `state` | `TacticalState` | `"requires_action" \| "action_planned" \| "requires_routine" \| "waiting" \| "benched" \| "done"` |
+| `state` | `TacticalGoalState` | `"requires_action" \| "action_planned" \| "requires_routine" \| "waiting" \| "benched" \| "done"` |
 | `status` | `"active" \| "archived"` | Non-cascading |
-| `associations` | `TacticalAssociation[]` | Linked vault files/folders (`source: "filesystem"`) or external sources |
-| `actions` | `TacticalAction[]` | Lightweight planned steps (`status`: `"planned" \| "done" \| "cancelled"`) |
+| `associations` | `TacticalGoalAssociation[]` | Linked vault files/folders (`source: "filesystem"`) or external sources |
+| `actions` | `TacticalGoalAction[]` | Lightweight planned steps (`status`: `"planned" \| "done" \| "cancelled"`) |
 | `journal` | `JournalEntry[]` | Chronological entries |
 | `private` | `boolean` | `false` for plaintext `.json` files |
 | `createdAt` / `updatedAt` | `string` | ISO-8601 timestamps |
@@ -177,6 +177,6 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 ### 4.4 Sub-Objects
 
 - **`JournalEntry`:** `{ id: string, timestamp: ISOString, text: string, updatedAt?: ISOString }`
-- **`TacticalAction`:** `{ id: string, label: string, dueAt: null | "YYYY-MM-DD" | "YYYY-MM-DDTHH:mm", status: "planned" | "done" | "cancelled", createdAt: ISOString, updatedAt: ISOString }`
-- **`TacticalAssociation`:** `{ id: string, source: string, kind: string, name: string, reference: string, addedAt: ISOString }`
+- **`TacticalGoalAction`:** `{ id: string, label: string, dueAt: null | "YYYY-MM-DD" | "YYYY-MM-DDTHH:mm", status: "planned" | "done" | "cancelled", createdAt: ISOString, updatedAt: ISOString }`
+- **`TacticalGoalAssociation`:** `{ id: string, source: string, kind: string, name: string, reference: string, addedAt: ISOString }`
   - For vault files/folders, use `source: "filesystem"`, `kind: "file" | "folder"`, `name: "<basename>"`, and `reference: "<vault-relative-posix-path>"`. Other `source` strings are preserved for extensibility.

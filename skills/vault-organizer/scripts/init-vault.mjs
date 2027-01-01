@@ -4,14 +4,14 @@
  * Zero external dependencies — Node.js >= 20 ESM.
  *
  * Usage:
- *   node init-vault.mjs <vault-dir> [--organizer-dir organizer]
+ *   node init-vault.mjs <vault-dir>
  */
 
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const DEFAULT_ORGANIZER_DIR = 'organizer'
+const ORGANIZER_DIR = 'organizer'
 
 const STARTER_AGENTS_MD = `# Vault Guide
 
@@ -21,7 +21,7 @@ This directory is a personal vault following the \`vault-organizer\` structure.
 
 - \`.kb/\` — General cross-project knowledge base (durable notes and references not tied to one project).
 - \`documents/\` — Persistent reusable documents (administrative PDFs, records, contracts, statements).
-- \`temp/\` — Temporary files and disposable drafts safe to lose (not synced).
+- \`temp/\` — Temporary files and disposable drafts.
 - \`workspace/\` — Active projects, issues, and initiatives (one folder per topic, lowercase-hyphenated, <= 5 words; keep \`AGENTS.md\` and optional \`MEMORY.md\` inside each project). Retired projects live in \`workspace/_archive/\`.
 - \`organizer/\` — Structured personal planning entities (\`purposes/\`, \`strategic-goals/\`, \`tactical-goals/\`).
 
@@ -29,24 +29,6 @@ This directory is a personal vault following the \`vault-organizer\` structure.
 
 *(Optionally document any additional vault-specific top-level folders here.)*
 `
-
-function normalizeRelSubdir(raw, flagName) {
-  if (typeof raw !== 'string' || !raw.trim()) {
-    throw new Error(`${flagName} must be a non-empty relative path.`)
-  }
-  if (raw.includes('\0') || path.isAbsolute(raw)) {
-    throw new Error(`${flagName} must be a safe relative path inside the vault: ${raw}`)
-  }
-  const parts = raw
-    .trim()
-    .replaceAll('\\', '/')
-    .split('/')
-    .filter((seg) => seg !== '' && seg !== '.')
-  if (parts.length === 0 || parts.includes('..')) {
-    throw new Error(`${flagName} must not traverse outside the vault: ${raw}`)
-  }
-  return parts.join('/')
-}
 
 function assertNotSymlinkAndContained(realRoot, targetAbs, relLabel) {
   const segments = relLabel.split('/')
@@ -80,7 +62,7 @@ function assertNotSymlinkAndContained(realRoot, targetAbs, relLabel) {
   }
 }
 
-export function initVault(vaultDir, options = {}) {
+export function initVault(vaultDir) {
   if (typeof vaultDir !== 'string' || !vaultDir.trim()) {
     throw new Error('vaultDir is required.')
   }
@@ -104,17 +86,16 @@ export function initVault(vaultDir, options = {}) {
   }
   const realRoot = realpathSync(resolvedInput)
 
-  const organizerDir = normalizeRelSubdir(options.organizerDir ?? DEFAULT_ORGANIZER_DIR, '--organizer-dir')
   const requiredDirs = [
     '.kb',
     'documents',
     'temp',
     'workspace',
     'workspace/_archive',
-    organizerDir,
-    `${organizerDir}/purposes`,
-    `${organizerDir}/strategic-goals`,
-    `${organizerDir}/tactical-goals`
+    ORGANIZER_DIR,
+    `${ORGANIZER_DIR}/purposes`,
+    `${ORGANIZER_DIR}/strategic-goals`,
+    `${ORGANIZER_DIR}/tactical-goals`
   ]
 
   const created = []
@@ -141,11 +122,7 @@ export function initVault(vaultDir, options = {}) {
   if (existsSync(agentsAbs)) {
     existing.push(agentsRel)
   } else {
-    const content =
-      organizerDir === DEFAULT_ORGANIZER_DIR
-        ? STARTER_AGENTS_MD
-        : STARTER_AGENTS_MD.replaceAll('`organizer/`', `\`${organizerDir}/\``)
-    writeFileSync(agentsAbs, content, 'utf8')
+    writeFileSync(agentsAbs, STARTER_AGENTS_MD, 'utf8')
     created.push(agentsRel)
   }
 
@@ -154,14 +131,10 @@ export function initVault(vaultDir, options = {}) {
 
 function parseCliArgs(argv) {
   let vaultDir = null
-  let organizerDir = DEFAULT_ORGANIZER_DIR
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--organizer-dir') {
-      organizerDir = argv[++i]
-      if (!organizerDir) throw new Error('Missing value for --organizer-dir')
-    } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node init-vault.mjs <vault-dir> [--organizer-dir organizer]')
+    if (arg === '-h' || arg === '--help') {
+      console.log('Usage: node init-vault.mjs <vault-dir>')
       process.exit(0)
     } else if (arg.startsWith('-')) {
       throw new Error(`Unknown option: ${arg}`)
@@ -172,15 +145,15 @@ function parseCliArgs(argv) {
     }
   }
   if (!vaultDir) {
-    throw new Error('Usage: node init-vault.mjs <vault-dir> [--organizer-dir organizer]')
+    throw new Error('Usage: node init-vault.mjs <vault-dir>')
   }
-  return { vaultDir, organizerDir }
+  return { vaultDir }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { vaultDir, organizerDir } = parseCliArgs(process.argv.slice(2))
-    const result = initVault(vaultDir, { organizerDir })
+    const { vaultDir } = parseCliArgs(process.argv.slice(2))
+    const result = initVault(vaultDir)
     if (result.created.length > 0) {
       console.log('Created:')
       for (const rel of result.created) console.log(`  + ${rel}`)
