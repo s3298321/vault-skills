@@ -24,7 +24,7 @@ def load_vault_sync():
     return mod
 
 
-def make_vault(base: Path, roots=('workspace', 'documents', '.kb', 'planner', '.agents/skills')):
+def make_vault(base: Path, roots=('workspace', 'documents', '.kb', 'organizer', '.agents/skills')):
     vault = base / 'vault'
     vault.mkdir(parents=True, exist_ok=True)
     (vault / 'AGENTS.md').write_text('# Vault\n', encoding='utf-8')
@@ -44,7 +44,7 @@ def base_settings(vault: Path, **overrides):
         'remote_path': 'my-vault',
         'backup_path': 'my-vault-versions',
         'rclone_config': None,
-        'roots': ['workspace', 'documents', '.kb', 'planner', '.agents/skills'],
+        'roots': ['workspace', 'documents', '.kb', 'organizer', '.agents/skills'],
         'marker': '.vault-check-test1234',
         'rclone': 'rclone',
         'max_delete': 10,
@@ -68,7 +68,7 @@ class TestVaultSync(unittest.TestCase):
             self.assertIn('+ /.vault-check-test1234', lines)
             self.assertIn('+ /AGENTS.md', lines)
             self.assertIn('+ /AGENTS.md.conflict*', lines)
-            for root in ['workspace', 'documents', '.kb', 'planner', '.agents/skills']:
+            for root in ['workspace', 'documents', '.kb', 'organizer', '.agents/skills']:
                 self.assertIn(f'+ /{root}/**', lines)
             self.assertEqual(lines[-1], '- **')
 
@@ -131,12 +131,12 @@ class TestVaultSync(unittest.TestCase):
                 mod.compile_rules(v4, base_settings(v4))
 
             # 5. Missing configured root
-            v5 = make_vault(base / 'c5', roots=('workspace', 'documents', '.kb', 'planner'))
+            v5 = make_vault(base / 'c5', roots=('workspace', 'documents', '.kb', 'organizer'))
             with self.assertRaises(SystemExit):
                 mod.compile_rules(v5, base_settings(v5))
 
             # 6. Symlinked configured root
-            v6 = make_vault(base / 'c6', roots=('workspace', 'documents', '.kb', 'planner'))
+            v6 = make_vault(base / 'c6', roots=('workspace', 'documents', '.kb', 'organizer'))
             real_skills = base / 'real-skills'
             real_skills.mkdir()
             (v6 / '.agents').mkdir()
@@ -154,20 +154,20 @@ class TestVaultSync(unittest.TestCase):
 
     def test_summarize_inventory_groups_nested_roots_accurately(self):
         mod = load_vault_sync()
-        roots = ['workspace', 'documents', '.kb', 'planner', '.agents/skills']
+        roots = ['workspace', 'documents', '.kb', 'organizer', '.agents/skills']
         rows = [
             {'Path': 'AGENTS.md', 'Size': 100},
             {'Path': '.agents/skills/vault-lock/SKILL.md', 'Size': 500},
             {'Path': '.agents/skills/vault-organizer/SKILL.md', 'Size': 700},
             {'Path': '.kb/notes.md', 'Size': 200},
             {'Path': 'workspace/proj-a/AGENTS.md', 'Size': 300},
-            {'Path': 'planner/tacticals/Task--t1.json', 'Size': 400},
+            {'Path': 'organizer/tacticals/Task--t1.json', 'Size': 400},
         ]
         summary = dict((name, (count, total)) for name, count, total in mod.summarize_inventory(rows, roots))
         self.assertEqual(summary['.agents/skills'], (2, 1200))
         self.assertEqual(summary['.kb'], (1, 200))
         self.assertEqual(summary['workspace'], (1, 300))
-        self.assertEqual(summary['planner'], (1, 400))
+        self.assertEqual(summary['organizer'], (1, 400))
         self.assertEqual(summary['documents'], (0, 0))
         self.assertEqual(summary['AGENTS.md'], (1, 100))
 
@@ -422,6 +422,8 @@ class TestVaultSync(unittest.TestCase):
             'extra_bisync_args', 'launchagent_label', 'notifier_cmd',
         ]:
             self.assertIn(key, settings_example)
+        self.assertIn('organizer', settings_example['roots'])
+        self.assertNotIn('planner', settings_example['roots'])
 
         ignore_text = (ASSETS_DIR / 'vaultignore.template').read_text(encoding='utf-8')
         active_lines = [

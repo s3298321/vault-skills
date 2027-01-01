@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_ROOTS = ['workspace', 'documents', '.kb', 'planner', '.agents/skills']
+DEFAULT_ROOTS = ['workspace', 'documents', '.kb', 'organizer', '.agents/skills']
 PRIVATE_MARKERS = {'.nosync', '.vlock-private'}
 COMMANDS = (
     'preview',

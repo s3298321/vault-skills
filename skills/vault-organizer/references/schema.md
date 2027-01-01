@@ -1,13 +1,13 @@
-# Vault Planner — File & JSON Schema Reference
+# Vault Organizer — File & JSON Schema Reference
 
-This document is the authoritative data specification for `<vault>/planner/` (or a custom planner folder declared in root `AGENTS.md`).
+This document is the authoritative data specification for `<vault>/organizer/` (or a custom organizer folder declared in root `AGENTS.md`).
 
 ---
 
 ## 1. Directory Tree
 
 ```text
-planner/
+organizer/
 ├── purposes/
 │   └── <safe-title>--<id>.json         (or .json.vlock if locked)
 ├── goals/
@@ -57,7 +57,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 
 ## 4. Entity JSON Schemas
 
-### 4.1 Purpose (`planner/purposes/<safe-title>--<id>.json`)
+### 4.1 Purpose (`organizer/purposes/<safe-title>--<id>.json`)
 
 ```json
 {
@@ -89,7 +89,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `createdAt` | `string` | ISO-8601 timestamp |
 | `updatedAt` | `string` | ISO-8601 timestamp (bump on every edit) |
 
-### 4.2 Strategic Goal (`planner/goals/<safe-title>--<id>.json`)
+### 4.2 Strategic Goal (`organizer/goals/<safe-title>--<id>.json`)
 
 ```json
 {
@@ -120,7 +120,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `private` | `boolean` | `false` for plaintext `.json` files |
 | `createdAt` / `updatedAt` | `string` | ISO-8601 timestamps |
 
-### 4.3 Tactical (`planner/tacticals/<safe-title>--<id>.json`)
+### 4.3 Tactical (`organizer/tacticals/<safe-title>--<id>.json`)
 
 ```json
 {
@@ -184,7 +184,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 
 ---
 
-## 5. Activity Log (`planner/activity.jsonl`, Optional)
+## 5. Activity Log (`organizer/activity.jsonl`, Optional)
 
 Append-only newline-delimited JSON. **Never log locked (`.vlock`) items.**
 

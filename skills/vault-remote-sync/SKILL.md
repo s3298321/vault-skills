@@ -13,7 +13,7 @@ Use this skill to configure and operate safe, two-way synchronization between a 
 
 `scripts/vault-sync.py` uses an **explicit root allowlist** ending in `- **`, combined with `.vaultignore` and symmetric exclusion of private/local markers:
 
-- **Synced by default (`roots` in `settings.json`):** `AGENTS.md`, `.agents/skills/`, `.kb/`, `documents/`, `workspace/` (including `_archive/`), and `planner/`.
+- **Synced by default (`roots` in `settings.json`):** `AGENTS.md`, `.agents/skills/`, `.kb/`, `documents/`, `workspace/` (including `_archive/`), and `organizer/`.
 - **Excluded automatically:**
   - Unlisted vault-root directories (`temp/`, private top-level folders such as `journal/`, local editor/agent config directories).
   - Any directory containing `.nosync` or `.vlock-private` (compiled symmetrically into `- /<rel>` and `- /<rel>/` so bisync never sees one-sided exclusions).

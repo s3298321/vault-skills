@@ -2,6 +2,7 @@
 
 **Target repository:** `/Users/sergeikravtsov/Documents/dev/vault-skills` (`git@github.com:s3298321/vault-skills.git`)  
 **Scope:** Project 1 of 3 in the vault / piframe decoupling architecture (followed by Project 2: `piframe-vault-extensions`, and Project 3: `piframe` project-first cleanup).
+*(Amendment: default folder name updated from `planner/` to `organizer/` and `validate-planner.mjs` → `validate-organizer.mjs` / `--organizer-dir` to align with `piframe-vault-organizer`.)*
 
 ---
 

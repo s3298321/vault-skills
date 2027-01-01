@@ -7,14 +7,14 @@
  * parsed strictly from `<safe-title>--<id>.json.vlock` filenames.
  *
  * Usage:
- *   node validate-planner.mjs <vault-dir> [--planner-dir planner] [--json]
+ *   node validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]
  */
 
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const DEFAULT_PLANNER_DIR = 'planner'
+const DEFAULT_ORGANIZER_DIR = 'organizer'
 const MAX_TITLE_FILENAME_LEN = 80
 const MAX_ENTITY_ID_LEN = 128
 const VALID_ENTITY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -160,7 +160,7 @@ function isValidDueAt(value) {
 
 function normalizeRelSubdir(raw) {
   if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0') || path.isAbsolute(raw)) {
-    throw new Error(`Invalid relative planner directory: ${raw}`)
+    throw new Error(`Invalid relative organizer directory: ${raw}`)
   }
   const parts = raw
     .trim()
@@ -168,7 +168,7 @@ function normalizeRelSubdir(raw) {
     .split('/')
     .filter((seg) => seg !== '' && seg !== '.')
   if (parts.length === 0 || parts.includes('..')) {
-    throw new Error(`Invalid relative planner directory: ${raw}`)
+    throw new Error(`Invalid relative organizer directory: ${raw}`)
   }
   return parts.join('/')
 }
@@ -413,8 +413,8 @@ function dirHasPrivateMarker(dirAbs) {
   }
 }
 
-export function validatePlanner(vaultDir, options = {}) {
-  const plannerDirRel = normalizeRelSubdir(options.plannerDir ?? DEFAULT_PLANNER_DIR)
+export function validateOrganizer(vaultDir, options = {}) {
+  const organizerDirRel = normalizeRelSubdir(options.organizerDir ?? DEFAULT_ORGANIZER_DIR)
   const resolvedVault = path.resolve(vaultDir)
   const errors = []
   const warnings = []
@@ -428,45 +428,45 @@ export function validatePlanner(vaultDir, options = {}) {
     vaultStat = lstatSync(resolvedVault)
   } catch (err) {
     addError('MISSING_VAULT', vaultDir, `Vault directory does not exist: ${vaultDir}`)
-    return { ok: false, plannerRoot: path.join(resolvedVault, plannerDirRel), counts, errors, warnings }
+    return { ok: false, organizerRoot: path.join(resolvedVault, organizerDirRel), counts, errors, warnings }
   }
   if (vaultStat.isSymbolicLink() || !vaultStat.isDirectory()) {
     addError('SYMLINK_FORBIDDEN', vaultDir, 'Vault root must be a real directory, not a symlink.')
-    return { ok: false, plannerRoot: path.join(resolvedVault, plannerDirRel), counts, errors, warnings }
+    return { ok: false, organizerRoot: path.join(resolvedVault, organizerDirRel), counts, errors, warnings }
   }
   const realVault = realpathSync(resolvedVault)
-  let plannerSubtreePrivate = dirHasPrivateMarker(realVault)
+  let organizerSubtreePrivate = dirHasPrivateMarker(realVault)
 
-  // Check every prefix segment of plannerDirRel for symlinks and .vlock-private markers
-  let plannerCursor = realVault
-  let plannerExists = true
-  for (const seg of plannerDirRel.split('/')) {
-    plannerCursor = path.join(plannerCursor, seg)
+  // Check every prefix segment of organizerDirRel for symlinks and .vlock-private markers
+  let organizerCursor = realVault
+  let organizerExists = true
+  for (const seg of organizerDirRel.split('/')) {
+    organizerCursor = path.join(organizerCursor, seg)
     try {
-      const st = lstatSync(plannerCursor)
+      const st = lstatSync(organizerCursor)
       if (st.isSymbolicLink()) {
-        addError('SYMLINK_FORBIDDEN', plannerDirRel, `Planner path must not contain a symlink: ${plannerDirRel}`)
-        return { ok: false, plannerRoot: plannerCursor, counts, errors, warnings }
+        addError('SYMLINK_FORBIDDEN', organizerDirRel, `Organizer path must not contain a symlink: ${organizerDirRel}`)
+        return { ok: false, organizerRoot: organizerCursor, counts, errors, warnings }
       }
       if (!st.isDirectory()) {
-        addError('INVALID_PLANNER_ROOT', plannerDirRel, `Planner path is not a directory: ${plannerDirRel}`)
-        return { ok: false, plannerRoot: plannerCursor, counts, errors, warnings }
+        addError('INVALID_ORGANIZER_ROOT', organizerDirRel, `Organizer path is not a directory: ${organizerDirRel}`)
+        return { ok: false, organizerRoot: organizerCursor, counts, errors, warnings }
       }
-      if (dirHasPrivateMarker(plannerCursor)) {
-        plannerSubtreePrivate = true
+      if (dirHasPrivateMarker(organizerCursor)) {
+        organizerSubtreePrivate = true
       }
     } catch (err) {
       if (err && err.code === 'ENOENT') {
-        plannerExists = false
+        organizerExists = false
         break
       }
       throw err
     }
   }
 
-  const plannerAbs = path.resolve(realVault, ...plannerDirRel.split('/'))
-  if (!plannerExists) {
-    return { ok: true, plannerRoot: plannerAbs, counts, errors, warnings }
+  const organizerAbs = path.resolve(realVault, ...organizerDirRel.split('/'))
+  if (!organizerExists) {
+    return { ok: true, organizerRoot: organizerAbs, counts, errors, warnings }
   }
 
   const knownIds = {
@@ -478,8 +478,8 @@ export function validatePlanner(vaultDir, options = {}) {
   const loadedTacticals = []
 
   for (const collection of ['purposes', 'goals', 'tacticals']) {
-    const colRel = `${plannerDirRel}/${collection}`
-    const colAbs = path.join(plannerAbs, collection)
+    const colRel = `${organizerDirRel}/${collection}`
+    const colAbs = path.join(organizerAbs, collection)
     let colStat
     try {
       colStat = lstatSync(colAbs)
@@ -496,7 +496,7 @@ export function validatePlanner(vaultDir, options = {}) {
       continue
     }
 
-    const collectionPrivate = plannerSubtreePrivate || dirHasPrivateMarker(colAbs)
+    const collectionPrivate = organizerSubtreePrivate || dirHasPrivateMarker(colAbs)
     const entries = readdirSync(colAbs).sort()
     for (const filename of entries) {
       if (filename.toLowerCase() === '.vlock-private' || filename === '.DS_Store') continue
@@ -504,7 +504,7 @@ export function validatePlanner(vaultDir, options = {}) {
       const fileAbs = path.join(colAbs, filename)
       const st = lstatSync(fileAbs)
       if (st.isSymbolicLink()) {
-        addError('SYMLINK_FORBIDDEN', fileRel, `Planner entry must not be a symlink: ${fileRel}`)
+        addError('SYMLINK_FORBIDDEN', fileRel, `Organizer entry must not be a symlink: ${fileRel}`)
         continue
       }
       if (!st.isFile()) continue
@@ -562,13 +562,13 @@ export function validatePlanner(vaultDir, options = {}) {
     }
   }
 
-  if (!plannerSubtreePrivate) {
-    validateActivityLog(plannerAbs, plannerDirRel, addError)
+  if (!organizerSubtreePrivate) {
+    validateActivityLog(organizerAbs, organizerDirRel, addError)
   }
 
   return {
     ok: errors.length === 0,
-    plannerRoot: plannerAbs,
+    organizerRoot: organizerAbs,
     counts,
     errors,
     warnings
@@ -577,17 +577,17 @@ export function validatePlanner(vaultDir, options = {}) {
 
 function parseCliArgs(argv) {
   let vaultDir = null
-  let plannerDir = DEFAULT_PLANNER_DIR
+  let organizerDir = DEFAULT_ORGANIZER_DIR
   let jsonOutput = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--planner-dir') {
-      plannerDir = argv[++i]
-      if (!plannerDir) throw new Error('Missing value for --planner-dir')
+    if (arg === '--organizer-dir') {
+      organizerDir = argv[++i]
+      if (!organizerDir) throw new Error('Missing value for --organizer-dir')
     } else if (arg === '--json') {
       jsonOutput = true
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node validate-planner.mjs <vault-dir> [--planner-dir planner] [--json]')
+      console.log('Usage: node validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]')
       process.exit(0)
     } else if (arg.startsWith('-')) {
       throw new Error(`Unknown option: ${arg}`)
@@ -598,20 +598,20 @@ function parseCliArgs(argv) {
     }
   }
   if (!vaultDir) {
-    throw new Error('Usage: node validate-planner.mjs <vault-dir> [--planner-dir planner] [--json]')
+    throw new Error('Usage: node validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]')
   }
-  return { vaultDir, plannerDir, jsonOutput }
+  return { vaultDir, organizerDir, jsonOutput }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { vaultDir, plannerDir, jsonOutput } = parseCliArgs(process.argv.slice(2))
-    const result = validatePlanner(vaultDir, { plannerDir })
+    const { vaultDir, organizerDir, jsonOutput } = parseCliArgs(process.argv.slice(2))
+    const result = validateOrganizer(vaultDir, { organizerDir })
     if (jsonOutput) {
       console.log(JSON.stringify(result, null, 2))
     } else {
       console.log(
-        `Planner validation: ${result.ok ? 'OK' : 'FAILED'} ` +
+        `Organizer validation: ${result.ok ? 'OK' : 'FAILED'} ` +
           `(purposes=${result.counts.purposes}, goals=${result.counts.goals}, ` +
           `tacticals=${result.counts.tacticals}, locked=${result.counts.locked})`
       )

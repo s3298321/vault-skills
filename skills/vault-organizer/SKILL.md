@@ -1,11 +1,11 @@
 ---
 name: vault-organizer
-description: Opinionated vault folder layout (.kb, documents, temp, workspace, planner) and file-backed personal planning workflow (Purposes, Strategic Goals, Tacticals, Kanban states, journals, actions, associations, and review cadences). Load this skill whenever structuring a vault, creating or organizing projects/notes/documents, steering Purposes, planning Strategic Goals, managing Tacticals, running reviews, or editing planner JSON files.
+description: Opinionated vault folder layout (.kb, documents, temp, workspace, organizer) and file-backed personal planning workflow (Purposes, Strategic Goals, Tacticals, Kanban states, journals, actions, associations, and review cadences). Load this skill whenever structuring a vault, creating or organizing projects/notes/documents, steering Purposes, planning Strategic Goals, managing Tacticals, running reviews, or editing organizer JSON files.
 ---
 
 # Vault Organizer — Structure & Personal Planning Guide
 
-Use this skill whenever helping the user structure a personal vault, organize projects and knowledge, or plan, review, coach, and manage personal work in `planner/`.
+Use this skill whenever helping the user structure a personal vault, organize projects and knowledge, or plan, review, coach, and manage personal work in `organizer/`.
 
 ---
 
@@ -22,26 +22,26 @@ A vault organizes personal work into five core folders plus root `AGENTS.md` and
 | `temp/` | Temporary files, scratch drafts, and disposable artifacts safe to lose. | No |
 | `workspace/` | Active projects, issues, and initiatives — **one folder per topic**. | Yes |
 | `workspace/_archive/` | Completed, retired, or inactive project folders preserved for historical context. | Yes |
-| `planner/` | File-backed personal planning entities (`purposes/`, `goals/`, `tacticals/`, optional `activity.jsonl`). | Yes |
+| `organizer/` | File-backed personal planning entities (`purposes/`, `goals/`, `tacticals/`, optional `activity.jsonl`). | Yes |
 
 ### Workspace Project Conventions
 - **Folder naming:** Descriptive and short — **no more than 5 words**, always **lowercase separated by hyphens** (e.g., `home-network-upgrade`).
 - **Project memory:** Keep an `AGENTS.md` inside each project folder summarizing its premise, approach, and objective. Add a `MEMORY.md` when a long-running project needs persistent working memory across sessions.
 - **Temporal awareness:** Always pay attention to the user's message timestamp, the current date, and file creation/modification dates — timing is often critical context.
 - **Custom folders:** Users may add custom top-level folders (such as a private `journal/`) and document their rules in root `AGENTS.md`.
-- **Planner path discovery:** Default location is `planner/` at the vault root. If root `AGENTS.md` declares a different planner path, use that path.
+- **Organizer path discovery:** Default location is `organizer/` at the vault root. If root `AGENTS.md` declares a different planner path, use that path.
 
 ---
 
-## 2. The Three-Tier Planning Model (`planner/`)
+## 2. The Three-Tier Planning Model (`organizer/`)
 
 Planner structures personal execution across three altitudes:
 
-### Tier 1: Purpose (`planner/purposes/` — *Why*, enduring life compass)
+### Tier 1: Purpose (`organizer/purposes/` — *Why*, enduring life compass)
 - **What it is:** A stable, overarching life purpose (most people keep **2–4**). Purposes do not "finish."
 - **How to work with it:** Capture guiding principles in `definition` and use its **Journal** for ongoing steering reflections (*"what matters right now?"*, *"where am I drifting?"*, *"which Strategic Goals should start, pause, or pivot?"*). Broad directions without a finish line stay in Purpose journals rather than becoming vague goals.
 
-### Tier 2: Strategic Goal (`planner/goals/` — *What & measurable outcome*)
+### Tier 2: Strategic Goal (`organizer/goals/` — *What & measurable outcome*)
 - **What it is:** A concrete, achievable, measurable medium-to-long-term commitment (typically **1–12 months**, often quarterly/13-week horizons) nested under a `purposeId` (or `null`).
 - **Required clarity:**
   - **Definition:** Scope, strategy, key constraints, and what is explicitly *out of scope*.
@@ -51,7 +51,7 @@ Planner structures personal execution across three altitudes:
 - **WIP discipline:** Limit active Strategic Goals ("Rocks") to **2–4 across all Purposes**.
 - **Risk anticipation (Premortem & WOOP):** Before committing to a new Strategic Goal, run a quick **Premortem** (*"Imagine it is the target date and this goal failed — what went wrong?"*) and **WOOP** (*Wish, Outcome, Obstacle, Plan*). Record failure modes and **If-Then** mitigations in `definition` or the initial journal entry.
 
-### Tier 3: Tactical (`planner/tacticals/` — *How & concrete delivery*)
+### Tier 3: Tactical (`organizer/tacticals/` — *How & concrete delivery*)
 - **What it is:** A short-horizon deliverable or recurring practice (days to a few weeks) with a rigid timeline.
 - **Goal-linked (`strategicGoalId` set):** Advances a Strategic Goal; should almost always have a concrete `targetDate`.
 - **Standalone (`strategicGoalId: null`):** One-off errands or small tasks outside any long-term strategy; `targetDate` optional.
@@ -97,16 +97,16 @@ Follow these rules whenever creating, editing, or deleting planner files:
 3. **Independent archiving:** Archiving (`status: "archived"`) is independent and non-cascading across Purposes, Strategic Goals, and Tacticals.
 4. **Safe deletion & locked files (`.json.vlock`):**
    - Deleting a Strategic Goal sets `strategicGoalId: null` on its non-locked Tacticals.
-   - Deleting a Purpose deletes its non-locked child Goals and unlinks their non-locked Tacticals — **and MUST be refused whenever ANY `.json.vlock` file exists in `planner/goals/`**, because agents cannot read locked goal contents to determine which Purpose they belong to.
+   - Deleting a Purpose deletes its non-locked child Goals and unlinks their non-locked Tacticals — **and MUST be refused whenever ANY `.json.vlock` file exists in `organizer/goals/`**, because agents cannot read locked goal contents to determine which Purpose they belong to.
    - Locked sibling files (`<safe-title>--<id>.json.vlock`) follow **`vault-lock`** rules: you may read `<safe-title>` and `<id>` from filenames for structural context (such as displaying a locked parent's name), but you must **never** open, decrypt, modify, overwrite, or delete `.vlock` files.
-5. **Activity log (`planner/activity.jsonl`, optional):** On non-locked mutations, you may append a matching JSONL entry (`actor: "agent"`) following `references/schema.md`. **Never** write locked (`.vlock`) item data to `activity.jsonl`. You can inspect `planner/activity.jsonl` during reviews to spot slipped target dates (`target_date_changed`), bounced states, or recent changes.
+5. **Activity log (`organizer/activity.jsonl`, optional):** On non-locked mutations, you may append a matching JSONL entry (`actor: "agent"`) following `references/schema.md`. **Never** write locked (`.vlock`) item data to `activity.jsonl`. You can inspect `organizer/activity.jsonl` during reviews to spot slipped target dates (`target_date_changed`), bounced states, or recent changes.
 6. **Deterministic scripts (when shell access is available):**
    - Scaffold a new vault idempotently:
      ```bash
-     node scripts/init-vault.mjs <vault-dir> [--planner-dir planner]
+     node scripts/init-vault.mjs <vault-dir> [--organizer-dir organizer]
      ```
    - Validate schema integrity, ID uniqueness, parent links, filename alignment, and `activity.jsonl` after batch or structural edits:
      ```bash
-     node scripts/validate-planner.mjs <vault-dir> [--planner-dir planner] [--json]
+     node scripts/validate-organizer.mjs <vault-dir> [--organizer-dir organizer] [--json]
      ```
    *(Resolve `scripts/...` relative to this skill's directory.)*

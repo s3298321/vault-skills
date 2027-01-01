@@ -4,14 +4,14 @@
  * Zero external dependencies — Node.js >= 20 ESM.
  *
  * Usage:
- *   node init-vault.mjs <vault-dir> [--planner-dir planner]
+ *   node init-vault.mjs <vault-dir> [--organizer-dir organizer]
  */
 
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const DEFAULT_PLANNER_DIR = 'planner'
+const DEFAULT_ORGANIZER_DIR = 'organizer'
 
 const STARTER_AGENTS_MD = `# Vault Guide
 
@@ -23,7 +23,7 @@ This directory is a personal vault following the \`vault-organizer\` structure.
 - \`documents/\` — Persistent reusable documents (administrative PDFs, records, contracts, statements).
 - \`temp/\` — Temporary files and disposable drafts safe to lose (not synced).
 - \`workspace/\` — Active projects, issues, and initiatives (one folder per topic, lowercase-hyphenated, <= 5 words; keep \`AGENTS.md\` and optional \`MEMORY.md\` inside each project). Retired projects live in \`workspace/_archive/\`.
-- \`planner/\` — Structured personal planning entities (\`purposes/\`, \`goals/\`, \`tacticals/\`, optional \`activity.jsonl\`).
+- \`organizer/\` — Structured personal planning entities (\`purposes/\`, \`goals/\`, \`tacticals/\`, optional \`activity.jsonl\`).
 
 ## Custom Folders
 
@@ -104,17 +104,17 @@ export function initVault(vaultDir, options = {}) {
   }
   const realRoot = realpathSync(resolvedInput)
 
-  const plannerDir = normalizeRelSubdir(options.plannerDir ?? DEFAULT_PLANNER_DIR, '--planner-dir')
+  const organizerDir = normalizeRelSubdir(options.organizerDir ?? DEFAULT_ORGANIZER_DIR, '--organizer-dir')
   const requiredDirs = [
     '.kb',
     'documents',
     'temp',
     'workspace',
     'workspace/_archive',
-    plannerDir,
-    `${plannerDir}/purposes`,
-    `${plannerDir}/goals`,
-    `${plannerDir}/tacticals`
+    organizerDir,
+    `${organizerDir}/purposes`,
+    `${organizerDir}/goals`,
+    `${organizerDir}/tacticals`
   ]
 
   const created = []
@@ -142,9 +142,9 @@ export function initVault(vaultDir, options = {}) {
     existing.push(agentsRel)
   } else {
     const content =
-      plannerDir === DEFAULT_PLANNER_DIR
+      organizerDir === DEFAULT_ORGANIZER_DIR
         ? STARTER_AGENTS_MD
-        : STARTER_AGENTS_MD.replaceAll('`planner/`', `\`${plannerDir}/\``)
+        : STARTER_AGENTS_MD.replaceAll('`organizer/`', `\`${organizerDir}/\``)
     writeFileSync(agentsAbs, content, 'utf8')
     created.push(agentsRel)
   }
@@ -154,14 +154,14 @@ export function initVault(vaultDir, options = {}) {
 
 function parseCliArgs(argv) {
   let vaultDir = null
-  let plannerDir = DEFAULT_PLANNER_DIR
+  let organizerDir = DEFAULT_ORGANIZER_DIR
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--planner-dir') {
-      plannerDir = argv[++i]
-      if (!plannerDir) throw new Error('Missing value for --planner-dir')
+    if (arg === '--organizer-dir') {
+      organizerDir = argv[++i]
+      if (!organizerDir) throw new Error('Missing value for --organizer-dir')
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node init-vault.mjs <vault-dir> [--planner-dir planner]')
+      console.log('Usage: node init-vault.mjs <vault-dir> [--organizer-dir organizer]')
       process.exit(0)
     } else if (arg.startsWith('-')) {
       throw new Error(`Unknown option: ${arg}`)
@@ -172,15 +172,15 @@ function parseCliArgs(argv) {
     }
   }
   if (!vaultDir) {
-    throw new Error('Usage: node init-vault.mjs <vault-dir> [--planner-dir planner]')
+    throw new Error('Usage: node init-vault.mjs <vault-dir> [--organizer-dir organizer]')
   }
-  return { vaultDir, plannerDir }
+  return { vaultDir, organizerDir }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const { vaultDir, plannerDir } = parseCliArgs(process.argv.slice(2))
-    const result = initVault(vaultDir, { plannerDir })
+    const { vaultDir, organizerDir } = parseCliArgs(process.argv.slice(2))
+    const result = initVault(vaultDir, { organizerDir })
     if (result.created.length > 0) {
       console.log('Created:')
       for (const rel of result.created) console.log(`  + ${rel}`)
