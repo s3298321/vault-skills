@@ -80,6 +80,23 @@ def normalize_root(raw: str) -> str:
     return cleaned
 
 
+def validate_extra_bisync_args(extra_args: list[str]) -> list[str]:
+    cleaned = [str(a) for a in extra_args]
+    for arg in cleaned:
+        lower = arg.strip().lower()
+        if (
+            lower == '--no-check-certificate'
+            or lower.startswith('--no-check-certificate=')
+            or lower == '--ftp-disable-tls'
+            or lower.startswith('--ftp-disable-tls=')
+        ):
+            raise SystemExit(
+                f'Refusing insecure transport flag in extra_bisync_args: {arg!r}. '
+                'vault-sync requires verified encrypted transport.'
+            )
+    return cleaned
+
+
 def load_settings(state_dir: Path) -> dict[str, Any]:
     cfg_path = state_dir / 'settings.json'
     require(cfg_path.is_file(), f'Missing settings file: {cfg_path}')
@@ -97,6 +114,7 @@ def load_settings(state_dir: Path) -> dict[str, Any]:
     backup_path = str(raw.get('backup_path') or f'{remote_path}-versions').strip().strip('/')
     required_dirs = [normalize_root(r) for r in (raw.get('required_dirs') or [])]
     extra_included_paths = [normalize_root(p) for p in (raw.get('extra_included_paths') or [])]
+    extra_bisync_args = validate_extra_bisync_args(raw.get('extra_bisync_args') or [])
 
     return {
         'vault': str(Path(str(raw['vault'])).expanduser()),
@@ -110,7 +128,7 @@ def load_settings(state_dir: Path) -> dict[str, Any]:
         'rclone': str(raw.get('rclone') or 'rclone'),
         'max_delete': int(raw.get('max_delete', 10)),
         'extra_excluded_paths': [normalize_root(p) for p in (raw.get('extra_excluded_paths') or [])],
-        'extra_bisync_args': [str(a) for a in (raw.get('extra_bisync_args') or [])],
+        'extra_bisync_args': extra_bisync_args,
         'launchagent_label': str(raw.get('launchagent_label') or 'com.vault-sync.default'),
         'notifier_cmd': str(raw['notifier_cmd']) if raw.get('notifier_cmd') else None,
     }
@@ -161,6 +179,68 @@ def run_rclone(
     return result.stdout
 
 
+def _is_truthy_flag(value: Any) -> bool:
+    return value is True or (isinstance(value, str) and value.strip().lower() in ('true', '1', 'yes'))
+
+
+def validate_remote_transport(
+    dumped: dict[str, Any],
+    remote_name: str,
+    _visited: set[str] | None = None,
+) -> str:
+    visited = set() if _visited is None else _visited
+    if remote_name in visited:
+        raise SystemExit(f'Cyclic rclone remote reference involving {remote_name!r}.')
+    visited.add(remote_name)
+
+    section = dumped.get(remote_name)
+    if not isinstance(section, dict) or not isinstance(section.get('type'), str) or not section['type'].strip():
+        raise SystemExit(f'Failed to detect rclone remote type: remote {remote_name!r} not found in config.')
+    rtype = section['type'].strip().lower()
+
+    if _is_truthy_flag(section.get('no_check_certificate')):
+        raise SystemExit(
+            f'Refusing insecure remote {remote_name!r}: no_check_certificate disables TLS verification.'
+        )
+
+    for key in ('url', 'endpoint', 'host'):
+        val = section.get(key)
+        if isinstance(val, str) and val.strip().lower().startswith('http://'):
+            raise SystemExit(
+                f'Refusing unencrypted remote {remote_name!r}: {key} uses plaintext http://. Use https:// instead.'
+            )
+
+    if rtype == 'ftp':
+        has_tls = _is_truthy_flag(section.get('tls')) or _is_truthy_flag(section.get('explicit_tls'))
+        if not has_tls or _is_truthy_flag(section.get('disable_tls')):
+            raise SystemExit(
+                f'Refusing unencrypted FTP remote {remote_name!r}: enable FTPS (tls/explicit_tls) or use SFTP/HTTPS.'
+            )
+
+    if rtype == 'http':
+        url = str(section.get('url') or '').strip().lower()
+        if not url.startswith('https://'):
+            raise SystemExit(
+                f'Refusing unencrypted HTTP remote {remote_name!r}: url must use https://.'
+            )
+
+    if rtype in ('crypt', 'alias', 'chunker', 'compress', 'hasher'):
+        underlying = section.get('remote')
+        if isinstance(underlying, str) and ':' in underlying:
+            inner_name = underlying.split(':', 1)[0].strip()
+            if inner_name:
+                validate_remote_transport(dumped, inner_name, visited)
+    elif rtype == 'union':
+        upstreams = str(section.get('upstreams') or '').split()
+        for spec in upstreams:
+            if ':' in spec:
+                inner_name = spec.split(':', 1)[0].strip()
+                if inner_name:
+                    validate_remote_transport(dumped, inner_name, visited)
+
+    return rtype
+
+
 def detect_remote_type(state_dir: Path, settings: dict[str, Any]) -> str:
     remote_name = settings['remote'].rstrip(':')
     try:
@@ -170,10 +250,7 @@ def detect_remote_type(state_dir: Path, settings: dict[str, Any]) -> str:
         raise SystemExit(f'Failed to detect rclone remote type for {remote_name!r}: {exc}') from exc
     if not isinstance(dumped, dict):
         raise SystemExit(f'Failed to detect rclone remote type for {remote_name!r}: invalid config dump.')
-    section = dumped.get(remote_name)
-    if not isinstance(section, dict) or not isinstance(section.get('type'), str) or not section['type'].strip():
-        raise SystemExit(f'Failed to detect rclone remote type: remote {remote_name!r} not found in config.')
-    return section['type'].strip().lower()
+    return validate_remote_transport(dumped, remote_name)
 
 
 def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
@@ -430,7 +507,7 @@ def build_bisync_args(
     ]
     if remote_type == 'drive':
         args.extend(['--drive-skip-gdocs', '--drive-skip-shortcuts', '--drive-use-trash'])
-    args.extend(settings.get('extra_bisync_args', []))
+    args.extend(validate_extra_bisync_args(settings.get('extra_bisync_args', [])))
     if baseline:
         # Never choose between differing overlapping files during a rebaseline.
         args.extend(['--resync', '--immutable'])
@@ -631,6 +708,7 @@ def start_sync(state_dir: Path, vault: Path, settings: dict[str, Any]) -> None:
         f'Remote {remote!r} is not configured in {cfg}. '
         f'Run: {settings["rclone"]} --config "{cfg}" config',
     )
+    detect_remote_type(state_dir, settings)
 
     dest = remote_dest(settings)
     remote_path = settings['remote_path'].strip('/')

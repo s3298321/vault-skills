@@ -22,6 +22,7 @@ Use this skill to configure and operate safe, two-way synchronization between a 
 - **Hardening invariants:**
   - `AGENTS.md` (and any optional `required_dirs` listed in `settings.json`) MUST exist as non-symlink paths (prevents accidental deletions on unmounted or corrupted disks).
   - Uses `--check-access` with a `.vault-check-*` marker file, `--compare size,modtime,checksum`, `--conflict-resolve none`, `--conflict-loser num`, `--max-delete` guard, and versioned backup directories on both sides.
+  - **Encrypted transport required:** Always use TLS (`https://`) or SSH (`sftp`) remotes with certificate verification enabled. `vault-sync.py` fails closed on plaintext `http://` endpoints, unencrypted `ftp`, `no_check_certificate`, and `--no-check-certificate` / `--ftp-disable-tls` flags (including across wrapped remotes like `crypt`).
   - **Scope-change guard:** Any change to `.vaultignore` or `.nosync` alters `effective.rules` vs `active.rules` and blocks routine sync until the human reviews `preview` and explicitly runs `rebaseline`.
 
 ---
@@ -39,7 +40,7 @@ Use this skill to configure and operate safe, two-way synchronization between a 
    rclone --config "<state-dir>/rclone.conf" config
    ```
    - For **Google Drive**, create a `drive` remote with full `drive` scope (so files written by remote/cloud agents are visible). `vault-sync.py` automatically detects `drive` remotes and adds `--drive-skip-gdocs`, `--drive-skip-shortcuts`, and `--drive-use-trash`.
-   - For **other backends** (SFTP, S3, Dropbox, OneDrive, WebDAV), configure the corresponding remote type and optionally add backend flags in `extra_bisync_args`.
+   - For **other backends** (SFTP, S3 over HTTPS, Dropbox, OneDrive, HTTPS WebDAV), configure the corresponding encrypted remote type and optionally add backend flags in `extra_bisync_args`. Keep `<state-dir>/rclone.conf` private (`chmod 600`).
 6. **Preview and initialize baseline:**
    ```bash
    vault-sync preview

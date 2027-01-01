@@ -432,6 +432,53 @@ class TestVaultSync(unittest.TestCase):
                     mod.detect_remote_type(state_dir, settings)
             self.assertIn('remote type', str(ctx.exception).lower())
 
+    def test_transport_security_rejects_unencrypted_remotes_and_tls_bypass_flags(self):
+        mod = load_vault_sync()
+        # Secure remotes pass
+        self.assertEqual(mod.validate_remote_transport({'g': {'type': 'drive'}}, 'g'), 'drive')
+        self.assertEqual(mod.validate_remote_transport({'s': {'type': 'sftp', 'host': 'example.com'}}, 's'), 'sftp')
+        self.assertEqual(
+            mod.validate_remote_transport({'w': {'type': 'webdav', 'url': 'https://dav.example.com'}}, 'w'),
+            'webdav',
+        )
+        self.assertEqual(
+            mod.validate_remote_transport({'f': {'type': 'ftp', 'explicit_tls': 'true'}}, 'f'),
+            'ftp',
+        )
+        self.assertEqual(
+            mod.validate_remote_transport(
+                {
+                    'enc': {'type': 'crypt', 'remote': 'base:vault'},
+                    'base': {'type': 's3', 'endpoint': 'https://s3.example.com'},
+                },
+                'enc',
+            ),
+            'crypt',
+        )
+
+        # Insecure remotes are rejected
+        for name, dumped in [
+            ('plain_ftp', {'plain_ftp': {'type': 'ftp', 'host': 'ftp.example.com'}}),
+            ('ftp_disabled', {'ftp_disabled': {'type': 'ftp', 'tls': 'true', 'disable_tls': 'true'}}),
+            ('http_dav', {'http_dav': {'type': 'webdav', 'url': 'http://dav.example.com'}}),
+            ('http_s3', {'http_s3': {'type': 's3', 'endpoint': 'http://minio.local:9000'}}),
+            ('no_cert', {'no_cert': {'type': 'webdav', 'url': 'https://dav.example.com', 'no_check_certificate': 'true'}}),
+            (
+                'wrapped_http',
+                {
+                    'wrapped_http': {'type': 'crypt', 'remote': 'inner:vault'},
+                    'inner': {'type': 'webdav', 'url': 'http://dav.example.com'},
+                },
+            ),
+        ]:
+            with self.assertRaises(SystemExit, msg=f'Expected {name} to be rejected'):
+                mod.validate_remote_transport(dumped, name)
+
+        # TLS bypass flags in extra_bisync_args are rejected
+        for bad_flag in ['--no-check-certificate', '--no-check-certificate=true', '--ftp-disable-tls']:
+            with self.assertRaises(SystemExit, msg=f'Expected {bad_flag} to be rejected'):
+                mod.validate_extra_bisync_args([bad_flag])
+
     def test_launchagent_template_and_skill_document_rclone_path_for_launchd(self):
         plist_raw = (ASSETS_DIR / 'launchagent.plist.template').read_text(encoding='utf-8')
         rendered = (
