@@ -311,14 +311,6 @@ function validateEntityObject(collection, obj, parsedFilename, relFile, addError
   }
 }
 
-function dirHasPrivateMarker(dirAbs) {
-  try {
-    return readdirSync(dirAbs).some((name) => name.toLowerCase() === '.vlock-private')
-  } catch {
-    return false
-  }
-}
-
 export function validateOrganizer(vaultDir) {
   const organizerDirRel = ORGANIZER_DIR
   const resolvedVault = path.resolve(vaultDir)
@@ -346,7 +338,6 @@ export function validateOrganizer(vaultDir) {
     return { ok: false, organizerRoot: path.join(resolvedVault, organizerDirRel), counts, errors, warnings }
   }
   const realVault = realpathSync(resolvedVault)
-  let organizerSubtreePrivate = dirHasPrivateMarker(realVault)
 
   const organizerAbs = path.join(realVault, organizerDirRel)
   try {
@@ -358,9 +349,6 @@ export function validateOrganizer(vaultDir) {
     if (!st.isDirectory()) {
       addError('INVALID_ORGANIZER_ROOT', organizerDirRel, `Organizer path is not a directory: ${organizerDirRel}`)
       return { ok: false, organizerRoot: organizerAbs, counts, errors, warnings }
-    }
-    if (dirHasPrivateMarker(organizerAbs)) {
-      organizerSubtreePrivate = true
     }
   } catch (err) {
     if (err && err.code === 'ENOENT') {
@@ -396,7 +384,6 @@ export function validateOrganizer(vaultDir) {
       continue
     }
 
-    const collectionPrivate = organizerSubtreePrivate || dirHasPrivateMarker(colAbs)
     const entries = readdirSync(colAbs).sort()
     for (const filename of entries) {
       if (filename.toLowerCase() === '.vlock-private' || filename === '.DS_Store') continue
@@ -423,9 +410,8 @@ export function validateOrganizer(vaultDir) {
         knownIds[collection].add(parsed.id)
       }
 
-      if (parsed.encrypted || collectionPrivate) {
-        // STRICT PRIVACY INVARIANT: Never open or read `.vlock` files or any file
-        // inside a `.vlock-private` subtree.
+      if (parsed.encrypted) {
+        // STRICT PRIVACY INVARIANT: Never open or read `.vlock` files.
         counts.locked += 1
         continue
       }

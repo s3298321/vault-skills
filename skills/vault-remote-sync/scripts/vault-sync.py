@@ -19,8 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_ROOTS = ['workspace', 'documents', '.kb', 'organizer', '.agents/skills']
-PRIVATE_MARKERS = {'.nosync', '.vlock-private'}
+DEFAULT_INCLUDED_HIDDEN_DIRS = ['.kb', '.agents/skills']
+NOSYNC_MARKERS = {'.nosync'}
 COMMANDS = (
     'preview',
     'start',
@@ -95,8 +95,8 @@ def load_settings(state_dir: Path) -> dict[str, Any]:
         remote += ':'
     remote_path = str(raw['remote_path']).strip().strip('/')
     backup_path = str(raw.get('backup_path') or f'{remote_path}-versions').strip().strip('/')
-    roots = [normalize_root(r) for r in (raw.get('roots') or DEFAULT_ROOTS)]
-    require(len(roots) > 0, 'settings.json "roots" must list at least one directory.')
+    required_dirs = [normalize_root(r) for r in (raw.get('required_dirs') or [])]
+    extra_included_paths = [normalize_root(p) for p in (raw.get('extra_included_paths') or [])]
 
     return {
         'vault': str(Path(str(raw['vault'])).expanduser()),
@@ -104,7 +104,8 @@ def load_settings(state_dir: Path) -> dict[str, Any]:
         'remote_path': remote_path,
         'backup_path': backup_path,
         'rclone_config': raw.get('rclone_config') or None,
-        'roots': roots,
+        'required_dirs': required_dirs,
+        'extra_included_paths': extra_included_paths,
         'marker': str(raw['marker']).strip(),
         'rclone': str(raw.get('rclone') or 'rclone'),
         'max_delete': int(raw.get('max_delete', 10)),
@@ -182,12 +183,13 @@ def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
 
     root_entries = {p.name.casefold() for p in vault.iterdir()} if vault.is_dir() else set()
     require(
-        not (root_entries & PRIVATE_MARKERS),
-        'Vault root marked private (.vlock-private or .nosync); refusing to sync.',
+        not (root_entries & NOSYNC_MARKERS),
+        'Vault root contains .nosync; refusing to sync.',
     )
 
     ignore_file = vault / '.vaultignore'
     require(ignore_file.is_file(), f'Missing .vaultignore in vault: {ignore_file}')
+    require(not ignore_file.is_symlink(), 'Refusing linked .vaultignore.')
     lines = [
         s.strip()
         for s in ignore_file.read_text(encoding='utf-8').splitlines()
@@ -204,29 +206,10 @@ def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
     def fail(error: OSError) -> None:
         raise error
 
-    roots = [normalize_root(r) for r in settings.get('roots', DEFAULT_ROOTS)]
-    for root in roots:
-        base = vault / Path(root)
-        # Verify neither root nor any ancestor segment inside vault is a symlink,
-        # and respect recursive .vlock-private / .nosync markers on intermediate ancestors.
-        cursor = vault
-        ancestor_private = False
-        parts = Path(root).parts
-        for idx, seg in enumerate(parts):
-            cursor = cursor / seg
-            require(cursor.exists(), f'Missing configured sync root: {root}')
-            require(not cursor.is_symlink(), f'Refusing symlinked sync root: {root}')
-            if idx < len(parts) - 1 and cursor.is_dir():
-                if any(entry.name.casefold() in PRIVATE_MARKERS for entry in cursor.iterdir()):
-                    ancestor_private = True
-        require(base.is_dir(), f'Configured sync root is not a directory: {root}')
-        if ancestor_private:
-            excluded.add(root)
-            continue
-
+    def walk_tree(base: Path) -> None:
         for current_path, dirs, files in os.walk(base, onerror=fail):
             rel = Path(current_path).relative_to(vault).as_posix()
-            if any(name.casefold() in PRIVATE_MARKERS for name in dirs + files):
+            if any(name.casefold() in NOSYNC_MARKERS for name in dirs + files):
                 excluded.add(rel)
                 dirs.clear()
                 continue
@@ -239,6 +222,66 @@ def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
                 if (Path(current_path) / name).is_symlink():
                     excluded.add(f'{rel}/{name}')
 
+    for req_dir in [normalize_root(r) for r in settings.get('required_dirs', [])]:
+        cursor = vault
+        for seg in Path(req_dir).parts:
+            cursor = cursor / seg
+            require(cursor.exists(), f'Missing required sync directory: {req_dir}')
+            require(not cursor.is_symlink(), f'Refusing symlinked required directory: {req_dir}')
+        require(cursor.is_dir(), f'Required sync path is not a directory: {req_dir}')
+
+    # Included hidden paths (core vault hidden dirs + optional extra_included_paths).
+    included_hidden_dirs: list[str] = []
+    seen_hidden: set[str] = set()
+    for raw_hidden in [*DEFAULT_INCLUDED_HIDDEN_DIRS, *settings.get('extra_included_paths', [])]:
+        norm = normalize_root(raw_hidden)
+        if norm.casefold() not in seen_hidden:
+            seen_hidden.add(norm.casefold())
+            included_hidden_dirs.append(norm)
+
+    for hidden_root_file in ('.vlock-vault', '.vlock-private'):
+        if (vault / hidden_root_file).is_symlink():
+            excluded.add(hidden_root_file)
+
+    for hidden_rel in included_hidden_dirs:
+        cursor = vault
+        exists = True
+        ancestor_nosync = False
+        parts = Path(hidden_rel).parts
+        for idx, seg in enumerate(parts):
+            cursor = cursor / seg
+            if not cursor.exists() and not cursor.is_symlink():
+                exists = False
+                break
+            require(not cursor.is_symlink(), f'Refusing symlinked included path: {hidden_rel}')
+            if idx < len(parts) - 1 and cursor.is_dir():
+                if any(entry.name.casefold() in NOSYNC_MARKERS for entry in cursor.iterdir()):
+                    ancestor_nosync = True
+        if not exists:
+            continue
+        if ancestor_nosync:
+            excluded.add(hidden_rel)
+            continue
+        if cursor.is_dir():
+            walk_tree(cursor)
+
+    # Walk all non-hidden top-level entries (temp/, workspace/, documents/, organizer/,
+    # and any custom folders), skipping top-level local-* directories.
+    for entry in sorted(vault.iterdir(), key=lambda p: p.name):
+        name = entry.name
+        name_cf = name.casefold()
+        if name.startswith('.'):
+            continue
+        if entry.is_symlink():
+            excluded.add(name)
+            continue
+        if entry.is_dir():
+            if name_cf.startswith('local-'):
+                continue
+            if name_cf in skip or name_cf in excluded_cf:
+                continue
+            walk_tree(entry)
+
     marker = settings['marker']
     require(
         bool(marker) and '/' not in marker and '\\' not in marker,
@@ -247,12 +290,12 @@ def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
 
     fixed = [
         '+ /' + marker,
+        '- /.vaultignore',
         '- .nosync',
         '- .nosync/',
-        '- .vlock-private',
-        '- .vlock-private/',
         '- .git',
         '- .git/',
+        '- /local-*/',
     ]
     for name in sorted(excluded):
         require(not re.search(r'[?*\[\]{}\\\r\n]', name), f'Unsupported marker/link path: {name!r}')
@@ -262,10 +305,12 @@ def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
         fixed
         + lines
         + [
-            '+ /AGENTS.md',
-            '+ /AGENTS.md.conflict*',
-            *[f'+ /{root}/**' for root in roots],
-            '- **',
+            *[f'+ /{p}/**' for p in included_hidden_dirs],
+            '+ /.vlock-vault',
+            '+ /.vlock-vault.conflict*',
+            '+ /.vlock-private',
+            '- /.*',
+            '- /.*/',
             '',
         ]
     )
@@ -275,16 +320,37 @@ def filter_args(state_dir: Path, filename: str = 'effective.rules') -> list[str]
     return ['--filter-from', str(state_dir / filename), '--ignore-case', '--skip-links']
 
 
-def summarize_inventory(rows: list[dict[str, Any]], roots: list[str]) -> list[tuple[str, int, int]]:
-    normalized_roots = [normalize_root(r) for r in roots]
-    groups: list[tuple[str, int, int]] = []
-    for root in normalized_roots:
-        prefix = f'{root}/'
-        matched = [r for r in rows if r.get('Path', '').startswith(prefix)]
-        groups.append((root, len(matched), sum(int(r.get('Size', 0)) for r in matched)))
-    agents_rows = [r for r in rows if r.get('Path') == 'AGENTS.md']
-    groups.append(('AGENTS.md', len(agents_rows), sum(int(r.get('Size', 0)) for r in agents_rows)))
-    return groups
+def summarize_inventory(
+    rows: list[dict[str, Any]],
+    grouped_prefixes: list[str] | None = None,
+) -> list[tuple[str, int, int]]:
+    prefixes = sorted(
+        [
+            normalize_root(p)
+            for p in (grouped_prefixes or DEFAULT_INCLUDED_HIDDEN_DIRS)
+            if '/' in normalize_root(p)
+        ],
+        key=len,
+        reverse=True,
+    )
+    buckets: dict[str, list[int]] = {}
+    for row in rows:
+        rel = str(row.get('Path', ''))
+        size = int(row.get('Size', 0))
+        label = None
+        for pref in prefixes:
+            if rel == pref or rel.startswith(f'{pref}/'):
+                label = pref
+                break
+        if label is None:
+            label = rel.split('/', 1)[0] if '/' in rel else '(root)'
+        entry = buckets.setdefault(label, [0, 0])
+        entry[0] += 1
+        entry[1] += size
+    ordered_keys = sorted(k for k in buckets if k != '(root)')
+    if '(root)' in buckets:
+        ordered_keys.append('(root)')
+    return [(k, buckets[k][0], buckets[k][1]) for k in ordered_keys]
 
 
 def inventory(state_dir: Path, vault: Path, settings: dict[str, Any]) -> None:
@@ -304,7 +370,8 @@ def inventory(state_dir: Path, vault: Path, settings: dict[str, Any]) -> None:
         manifest,
         ''.join(f"{int(r['Size']):12}  {r['Path']}\n" for r in sorted(rows, key=lambda x: x['Path'])),
     )
-    for label, count, total_bytes in summarize_inventory(rows, settings['roots']):
+    grouped = [*DEFAULT_INCLUDED_HIDDEN_DIRS, *settings.get('extra_included_paths', [])]
+    for label, count, total_bytes in summarize_inventory(rows, grouped):
         print(f'{label:18} {count:5} files   {total_bytes / 2**20:10.1f} MiB')
     print('Local file list (bytes):', manifest)
     require(any(r.get('Path') == 'AGENTS.md' for r in rows), 'AGENTS.md excluded; check filters.')

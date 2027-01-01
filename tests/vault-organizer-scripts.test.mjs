@@ -320,43 +320,41 @@ test('validateOrganizer rejects symlinked organizer directories and symlinked JS
   }
 })
 
-test('validateOrganizer respects .vlock-private recursively and never reads files inside private organizer subtrees', () => {
+test('validateOrganizer ignores .vlock-private markers, never reads .vlock files, and still validates public .json files inside private-marked folders', () => {
   const dir = makeTempDir()
-  const privatePurpose = path.join(dir, 'organizer/purposes/Secret Purpose--pur_sec.json')
-  const privateTacticalGoal = path.join(dir, 'organizer/tactical-goals/Secret Task--tg_sec.json')
+  const lockedPurpose = path.join(dir, 'organizer/purposes/Secret Purpose--pur_sec.json.vlock')
   try {
     initVault(dir)
     writeFileSync(path.join(dir, 'organizer/purposes/.VLOCK-PRIVATE'), '{"format":"vlock-folder","version":1}\n')
-    writeFileSync(privatePurpose, '{"title":"DO NOT LEAK THIS SECRET", bad json')
-    chmodSync(privatePurpose, 0o000)
+    writeFileSync(lockedPurpose, Buffer.from([0x56, 0x4c, 0x4f, 0x43, 0x4b, 0x00, 0xff, 0xfe]))
+    chmodSync(lockedPurpose, 0o000)
 
-    const sg = sampleStrategicGoal({ id: 'sg_pub', purposeId: 'pur_sec', title: 'Public Strategic Goal Under Private Purpose' })
+    // Public (permanently unlocked) purpose coexisting in the same .vlock-private folder
+    const pubPurpose = samplePurpose({ id: 'pur_pub', title: 'Public Purpose In Private Folder' })
+    writeJson(
+      path.join(dir, 'organizer/purposes', `${sanitizeFilenameTitle(pubPurpose.title)}--${pubPurpose.id}.json`),
+      pubPurpose
+    )
+
+    const sg = sampleStrategicGoal({ id: 'sg_pub', purposeId: 'pur_sec', title: 'Public Strategic Goal Under Locked Purpose' })
     writeJson(path.join(dir, 'organizer/strategic-goals', `${sanitizeFilenameTitle(sg.title)}--${sg.id}.json`), sg)
 
     const res = validateOrganizer(dir)
     assert.equal(res.ok, true, `Unexpected errors: ${JSON.stringify(res.errors)}`)
     assert.equal(res.counts.locked, 1)
-    assert.equal(res.counts.purposes, 0)
-    assert.ok(!JSON.stringify(res).includes('DO NOT LEAK THIS SECRET'))
+    assert.equal(res.counts.purposes, 1)
+    assert.equal(res.counts.strategicGoals, 1)
 
-    // Also test .vlock-private on organizer/ itself protects all collections
-    writeFileSync(path.join(dir, 'organizer/.vlock-private'), '{"format":"vlock-folder","version":1}\n')
-    writeFileSync(privateTacticalGoal, 'unreadable secret tactical goal\n')
-    chmodSync(privateTacticalGoal, 0o000)
-
+    // Invalid plaintext .json inside a .vlock-private folder is still validated and flagged
+    writeFileSync(path.join(dir, 'organizer/purposes/Broken Public--pur_broken.json'), '{bad json', 'utf8')
     const res2 = validateOrganizer(dir)
-    assert.equal(res2.ok, true, `Unexpected errors when organizer/ is private: ${JSON.stringify(res2.errors)}`)
-    assert.equal(res2.counts.purposes, 0)
-    assert.equal(res2.counts.strategicGoals, 0)
-    assert.equal(res2.counts.tacticalGoals, 0)
-    assert.equal(res2.counts.locked, 3)
+    assert.equal(res2.ok, false)
+    assert.ok(res2.errors.some((e) => e.code === 'MALFORMED_JSON'))
   } finally {
-    for (const p of [privatePurpose, privateTacticalGoal]) {
-      try {
-        chmodSync(p, 0o600)
-      } catch {
-        // ignore
-      }
+    try {
+      chmodSync(lockedPurpose, 0o600)
+    } catch {
+      // ignore
     }
     rmSync(dir, { recursive: true, force: true })
   }

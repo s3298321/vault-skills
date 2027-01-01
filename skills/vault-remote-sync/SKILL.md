@@ -11,17 +11,18 @@ Use this skill to configure and operate safe, two-way synchronization between a 
 
 ## 1. Sync Scope & Safety Model
 
-`scripts/vault-sync.py` uses an **explicit root allowlist** ending in `- **`, combined with `.vaultignore` and symmetric exclusion of private/local markers:
+`scripts/vault-sync.py` syncs the vault by default while applying `.vaultignore`, symmetric `.nosync` exclusions, and safe hidden-file boundaries:
 
-- **Synced by default (`roots` in `settings.json`):** `AGENTS.md`, `.agents/skills/`, `.kb/`, `documents/`, `workspace/` (including `_archive/`), and `organizer/`.
+- **Synced by default:** All non-hidden top-level files and folders (`AGENTS.md`, `workspace/` including `_archive/`, `documents/`, `organizer/`, `temp/`, and any custom folders the user creates such as `journal/`), plus core vault hidden paths (`.kb/`, `.agents/skills/`, `.vlock-vault`, `.vlock-private`, and any optional `extra_included_paths` in `settings.json`). Locked/encrypted files (`.vlock`) and `.vlock-private` markers sync normally — encryption protects them in the cloud, so locked/private does **not** mean local-only.
 - **Excluded automatically:**
-  - Unlisted vault-root directories (`temp/`, private top-level folders such as `journal/`, local editor/agent config directories).
-  - Any directory containing `.nosync` or `.vlock-private` (compiled symmetrically into `- /<rel>` and `- /<rel>/` so bisync never sees one-sided exclusions).
-  - All symlinks, `.git/`, `*.vlock*`, `.vlock-vault*`, `.vlock-private`, credentials, build outputs, and dependency caches listed in `.vaultignore`.
+  - Any top-level folder starting with `local-` (e.g., `local-scratch/`, `local-backups/`, matched case-insensitively via `- /local-*/`).
+  - Any directory containing `.nosync` (compiled symmetrically into `- /<rel>` and `- /<rel>/` so bisync never sees one-sided exclusions).
+  - Unlisted top-level dotfiles and dot-directories (`- /.*`, `- /.*/`), such as `.vaultignore`, `.git/`, or local editor/tool config directories.
+  - All symlinks, `.git/`, credentials, build outputs, and dependency caches listed in `.vaultignore`.
 - **Hardening invariants:**
-  - Every root listed in `settings.json` MUST exist as a non-symlink directory (prevents accidental deletions on unmounted or corrupted disks).
+  - `AGENTS.md` (and any optional `required_dirs` listed in `settings.json`) MUST exist as non-symlink paths (prevents accidental deletions on unmounted or corrupted disks).
   - Uses `--check-access` with a `.vault-check-*` marker file, `--compare size,modtime,checksum`, `--conflict-resolve none`, `--conflict-loser num`, `--max-delete` guard, and versioned backup directories on both sides.
-  - **Scope-change guard:** Any change to `.vaultignore`, `.nosync`, or `.vlock-private` alters `effective.rules` vs `active.rules` and blocks routine sync until the human reviews `preview` and explicitly runs `rebaseline`.
+  - **Scope-change guard:** Any change to `.vaultignore` or `.nosync` alters `effective.rules` vs `active.rules` and blocks routine sync until the human reviews `preview` and explicitly runs `rebaseline`.
 
 ---
 
@@ -31,7 +32,7 @@ Use this skill to configure and operate safe, two-way synchronization between a 
 2. **Add `.vaultignore` to the vault root:** Copy `assets/vaultignore.template` to `<vault>/.vaultignore`.
 3. **Create the state directory and `settings.json`:**
    - Default state dir: `~/Library/Application Support/vault-sync` (macOS) or `~/.local/share/vault-sync` (Linux). Override anytime with `--state-dir <dir>` or `VAULT_SYNC_STATE_DIR` (useful when syncing multiple vaults).
-   - Copy `assets/settings.example.json` to `<state-dir>/settings.json` and fill in `vault`, `remote`, `remote_path`, `backup_path`, `roots` (omit any root your vault does not use), and a unique `marker` (e.g. `.vault-check-<random-hex>`). For scheduled runs (`launchd` / `cron`), set `"rclone"` to the absolute binary path returned by `which rclone` (e.g. `/opt/homebrew/bin/rclone`), because background schedulers use a minimal `PATH`.
+   - Copy `assets/settings.example.json` to `<state-dir>/settings.json` and fill in `vault`, `remote`, `remote_path`, `backup_path`, and a unique `marker` (e.g. `.vault-check-<random-hex>`). Optionally set `required_dirs`, `extra_included_paths`, or `extra_excluded_paths`. For scheduled runs (`launchd` / `cron`), set `"rclone"` to the absolute binary path returned by `which rclone` (e.g. `/opt/homebrew/bin/rclone`), because background schedulers use a minimal `PATH`.
 4. **Install `vault-sync.py`:** Copy or symlink `scripts/vault-sync.py` to `~/.local/bin/vault-sync` (`chmod +x`), or run it directly with `python3 scripts/vault-sync.py`.
 5. **Configure the isolated `rclone` remote:**
    ```bash
@@ -74,7 +75,7 @@ Use this skill to configure and operate safe, two-way synchronization between a 
 Follow these rules whenever working on either the local copy or the remote/cloud copy of a synced vault:
 
 ### Maintaining Ignore Rules
-- Before generating new local-only files (dependencies, caches, exports, backups, private data), check **both** `<vault>/.vaultignore` and any project `.gitignore`, updating them *before* creating the files.
+- Before generating new local-only files (dependencies, caches, exports, backups, local-only data), check **both** `<vault>/.vaultignore` and any project `.gitignore`, updating them *before* creating the files.
 - Prefer project-specific paths (e.g., `- /workspace/my-project/cache/`) over broad patterns that could hide useful deliverables elsewhere.
 - Never upload `.vaultignore` or `.nosync` to remote storage.
 - After editing `.vaultignore` on the local host, run `vault-sync preview` and report the change to the human — **never run `vault-sync rebaseline` or delete remote copies without explicit human approval**.

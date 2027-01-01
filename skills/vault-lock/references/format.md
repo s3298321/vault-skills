@@ -77,7 +77,8 @@ Placed inside any private directory as `<dir>/.vlock-private` (UTF-8 JSON):
 ```
 
 ### Inheritance Semantics
-- **Recursive protection:** A `.vlock-private` marker applies recursively to its directory and every descendant subdirectory for agents, sync exclusions, and compliant applications.
+- **Default-private inheritance:** A `.vlock-private` marker applies recursively to its directory and descendant subdirectories as a default-private signal for compliant applications: newly created files in the subtree SHOULD be encrypted as `.vlock` by default, and marking a folder private serves as a shortcut to recursively lock existing files in the subtree at that time.
+- **Per-file privacy boundary:** Encryption is strictly per-file (`.vlock`). A `.vlock-private` directory MAY legitimately contain both `.vlock` (locked, human-only) and non-`.vlock` (public/plaintext) files — for example, when the user permanently unlocks a specific file inside a private folder. Non-`.vlock` files remain ordinary plaintext files accessible to agents.
 - **Self-describing subfolders:** When a compliant application creates nested subdirectories inside a private folder, it SHOULD also write `.vlock-private` into each new subdirectory so subfolders remain self-describing if inspected independently.
 
 ---

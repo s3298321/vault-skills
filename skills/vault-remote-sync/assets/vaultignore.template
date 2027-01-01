@@ -1,9 +1,10 @@
 # Local only — do not upload this file to remote storage.
 # One rclone exclusion per line (must begin with "- "). First match wins, case insensitive.
 # Leading slash anchors a rule at the vault root. A trailing slash excludes a directory.
-# Note: vault-sync.py uses an explicit root allowlist ending in "- **", so unlisted
-# top-level folders (such as temp/, local tool directories, or private folders) are
-# excluded automatically.
+# Note: vault-sync.py syncs all non-hidden top-level vault folders by default (including
+# temp/ and any custom folders), plus .kb/, .agents/skills/, .vlock-vault, and .vlock-private.
+# Top-level folders starting with "local-", unlisted top-level dot-entries (such as .vaultignore
+# or local tool directories), and any directory containing .nosync are excluded automatically.
 # After edits: run `vault-sync preview`. If already initialized, ask before `vault-sync rebaseline`.
 # Project-specific example: - /workspace/my-project/large-cache/
 
@@ -36,10 +37,8 @@
 - .terraform/
 - .superpowers/
 
-# Private vault-lock files and common credentials/secrets (not a replacement for secret scanning)
-- *.vlock*
-- .vlock-private
-- .vlock-vault*
+# Common credentials and secrets (not a replacement for secret scanning;
+# encrypted .vlock files and .vlock-vault are safe to sync)
 - .env
 - .env.*
 - .envrc
