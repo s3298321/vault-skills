@@ -1,13 +1,13 @@
 ---
 name: vault-organizer
-description: Opinionated vault folder layout (.kb, documents, temp, workspace, organizer) and file-backed personal planning workflow (Purposes, Strategic Goals, Tactical Goals, Kanban states, journals, actions, associations, and review cadences). Load this skill whenever structuring a vault, creating or organizing projects/notes/documents, steering Purposes, planning Strategic Goals, managing Tactical Goals, running reviews, or editing organizer JSON files.
+description: Opinionated vault folder layout (.kb, documents, temp, workspace, organizer) and file-backed personal planning workflow (Purposes, Strategic Goals, Tactical Goals, Kanban states, journals, actions, associations, and review cadences). Load this skill whenever structuring a vault, creating or organizing projects/notes/documents, checking what's on the user's plate/docket, priorities, upcoming deadlines, routines, tasks, or waiting items, steering Purposes, planning Strategic Goals, managing Tactical Goals, running daily/weekly/monthly check-ins or reviews, or editing organizer JSON files.
 ---
 
 # Vault Organizer — Structure & Personal Planning Guide
 
 A vault is a folder structured and managed in a specific way described below.
 
-Use this skill whenever helping the user structure a personal vault, organize projects and knowledge, or plan, review, coach, and manage personal work in `organizer/`.
+Use this skill whenever helping the user structure a personal vault, organize projects and knowledge, check what's on their plate/docket or coming up, or plan, review, coach, and manage personal work in `organizer/`.
 
 ---
 
@@ -78,7 +78,7 @@ Organizer structures personal execution across three altitudes:
 ## 4. Journaling, Review Cadences & Anti-Patterns
 
 - **Journaling:** Prefer appending concise timestamped `JournalEntry` objects to `journal[]` rather than rewriting older entries so the decision trail remains intact.
-- **Daily check-in:** Inspect `requires_action` (sorted by nearest `targetDate`) and `requires_routine`; pick **priorities** for today; flag any `waiting` item whose follow-up date arrived.
+- **Daily check-in:** Inspect `requires_action` (sorted by nearest `targetDate`), `requires_routine`, upcoming `action_planned` / action `dueAt` dates, and any `waiting` item whose follow-up date arrived — alongside any connected calendar when asked what's on the docket, on their plate, or coming up; pick **priorities** for today.
 - **Weekly review:** Audit `waiting`, audit `requires_action` & `requires_routine`, scan `benched`, verify every `active` Strategic Goal has at least one live Tactical Goal, and log brief progress entries on active Strategic Goals only if some meaningful progress was made.
 - **Monthly reset:** Revisit Purposes, evaluate active Strategic Goals against `result` and `targetDate` (continue, pivot with rationale, or archive), think if the strategy is still the best we can do.
 - **Anti-patterns:** Vague Strategic Goals (disguised directions), unanchored routines without cadence/cue, and over-planning dozens of speculative distant Tactical Goals.
