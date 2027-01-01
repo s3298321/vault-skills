@@ -77,14 +77,15 @@ Placed inside any private directory as `<dir>/.vlock-private` (UTF-8 JSON):
 ```
 
 ### Inheritance Semantics
-- **Recursive protection:** A `.vlock-private` marker applies recursively to its directory and every descendant subdirectory for agents, sync exclusions, and compliant applications.
+- **Default-private inheritance:** A `.vlock-private` marker applies recursively to its directory and descendant subdirectories as a default-private signal for compliant applications: newly created files in the subtree SHOULD be encrypted as `.vlock` by default, and marking a folder private serves as a shortcut to recursively lock existing files in the subtree at that time.
+- **Per-file privacy boundary:** Encryption is strictly per-file (`.vlock`). A `.vlock-private` directory MAY legitimately contain both `.vlock` (locked, human-only) and non-`.vlock` (public/plaintext) files — for example, when the user permanently unlocks a specific file inside a private folder. Non-`.vlock` files remain ordinary plaintext files accessible to agents.
 - **Self-describing subfolders:** When a compliant application creates nested subdirectories inside a private folder, it SHOULD also write `.vlock-private` into each new subdirectory so subfolders remain self-describing if inspected independently.
 
 ---
 
 ## 4. Encrypted File Envelope (`<filename>.vlock`)
 
-Files are stored in place with the `.vlock` suffix appended to the logical filename (e.g., `notes.md.vlock`, `Goal--gol_1.json.vlock`). The binary format carries **0% base64 payload bloat** (`ciphertext.length === plaintext.length`):
+Files are stored in place with the `.vlock` suffix appended to the logical filename (e.g., `notes.md.vlock`, `Run a 10K--sg_1.json.vlock`). The binary format carries **0% base64 payload bloat** (`ciphertext.length === plaintext.length`):
 
 ```text
 Offset                 Length       Field

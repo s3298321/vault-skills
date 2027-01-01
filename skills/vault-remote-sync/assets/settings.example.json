@@ -4,16 +4,11 @@
   "remote_path": "my-vault",
   "backup_path": "my-vault-versions",
   "rclone_config": null,
-  "roots": [
-    "workspace",
-    "documents",
-    ".kb",
-    "organizer",
-    ".agents/skills"
-  ],
   "marker": ".vault-check-replace-with-random-hex",
   "rclone": "rclone",
   "max_delete": 10,
+  "required_dirs": [],
+  "extra_included_paths": [],
   "extra_excluded_paths": [],
   "extra_bisync_args": [],
   "launchagent_label": "com.vault-sync.default",

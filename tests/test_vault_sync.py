@@ -24,16 +24,16 @@ def load_vault_sync():
     return mod
 
 
-def make_vault(base: Path, roots=('workspace', 'documents', '.kb', 'organizer', '.agents/skills')):
+def make_vault(base: Path, dirs=('workspace', 'documents', 'temp', '.kb', 'organizer', '.agents/skills')):
     vault = base / 'vault'
     vault.mkdir(parents=True, exist_ok=True)
     (vault / 'AGENTS.md').write_text('# Vault\n', encoding='utf-8')
     (vault / '.vaultignore').write_text(
-        '# comment\n- *.vlock*\n- .vlock-private\n- .vlock-vault*\n- node_modules/\n',
+        '# comment\n- node_modules/\n',
         encoding='utf-8',
     )
-    for r in roots:
-        (vault / r).mkdir(parents=True, exist_ok=True)
+    for d in dirs:
+        (vault / d).mkdir(parents=True, exist_ok=True)
     return vault
 
 
@@ -44,7 +44,8 @@ def base_settings(vault: Path, **overrides):
         'remote_path': 'my-vault',
         'backup_path': 'my-vault-versions',
         'rclone_config': None,
-        'roots': ['workspace', 'documents', '.kb', 'organizer', '.agents/skills'],
+        'required_dirs': [],
+        'extra_included_paths': [],
         'marker': '.vault-check-test1234',
         'rclone': 'rclone',
         'max_delete': 10,
@@ -58,45 +59,70 @@ def base_settings(vault: Path, **overrides):
 
 
 class TestVaultSync(unittest.TestCase):
-    def test_compile_rules_default_roots_and_nested_agents_skills(self):
+    def test_compile_rules_default_scope_excludes_local_prefix_and_unlisted_dotfiles(self):
         mod = load_vault_sync()
         with tempfile.TemporaryDirectory() as tmp:
             vault = make_vault(Path(tmp))
+            (vault / 'custom-journal').mkdir()
+            (vault / 'local-scratch').mkdir()
             settings = base_settings(vault)
             out = mod.compile_rules(vault, settings)
             lines = out.splitlines()
             self.assertIn('+ /.vault-check-test1234', lines)
-            self.assertIn('+ /AGENTS.md', lines)
-            self.assertIn('+ /AGENTS.md.conflict*', lines)
-            for root in ['workspace', 'documents', '.kb', 'organizer', '.agents/skills']:
-                self.assertIn(f'+ /{root}/**', lines)
-            self.assertEqual(lines[-1], '- **')
+            self.assertIn('- /.vaultignore', lines)
+            self.assertIn('- /local-*/', lines)
+            self.assertIn('+ /.kb/**', lines)
+            self.assertIn('+ /.agents/skills/**', lines)
+            self.assertIn('+ /.vlock-vault', lines)
+            self.assertIn('+ /.vlock-vault.conflict*', lines)
+            self.assertIn('+ /.vlock-private', lines)
+            self.assertNotIn('- .vlock-private', lines)
+            self.assertNotIn('- .vlock-private/', lines)
+            self.assertNotIn('- **', lines)
+            self.assertEqual(lines[-2:], ['- /.*', '- /.*/'])
 
-    def test_compile_rules_symmetric_exclusion_case_insensitive_markers(self):
+    def test_compile_rules_symmetric_nosync_exclusion_across_custom_and_temp_dirs_and_allows_vlock_private(self):
         mod = load_vault_sync()
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             vault = make_vault(base)
-            secret_sub = vault / 'workspace' / 'secret-sub'
-            secret_sub.mkdir(parents=True)
-            (secret_sub / '.VLOCK-PRIVATE').write_text('{"format":"vlock-folder","version":1}\n')
+            private_sub = vault / 'workspace' / 'private-sub'
+            private_sub.mkdir(parents=True)
+            (private_sub / '.VLOCK-PRIVATE').write_text('{"format":"vlock-folder","version":1}\n')
 
             local_only = vault / 'documents' / 'local-only'
             local_only.mkdir(parents=True)
             (local_only / '.NOSYNC').write_text('')
 
+            custom_nosync = vault / 'journal' / 'raw-media'
+            custom_nosync.mkdir(parents=True)
+            (custom_nosync / '.nosync').write_text('')
+
+            temp_nosync = vault / 'temp' / 'scratch-bin'
+            temp_nosync.mkdir(parents=True)
+            (temp_nosync / '.nosync').write_text('')
+
+            # Symlinks inside top-level local-* dirs are ignored without polluting effective.rules
             outside = base / 'outside.txt'
             outside.write_text('hi')
             os.symlink(outside, vault / 'workspace' / 'ext-link.txt')
+            local_dir = vault / 'local-backups'
+            local_dir.mkdir()
+            os.symlink(outside, local_dir / 'ignored-link.txt')
 
             out = mod.compile_rules(vault, base_settings(vault))
             lines = out.splitlines()
-            self.assertIn('- /workspace/secret-sub', lines)
-            self.assertIn('- /workspace/secret-sub/', lines)
+            self.assertNotIn('- /workspace/private-sub', lines)
+            self.assertNotIn('- /workspace/private-sub/', lines)
             self.assertIn('- /documents/local-only', lines)
             self.assertIn('- /documents/local-only/', lines)
+            self.assertIn('- /journal/raw-media', lines)
+            self.assertIn('- /journal/raw-media/', lines)
+            self.assertIn('- /temp/scratch-bin', lines)
+            self.assertIn('- /temp/scratch-bin/', lines)
             self.assertIn('- /workspace/ext-link.txt', lines)
             self.assertIn('- /workspace/ext-link.txt/', lines)
+            self.assertNotIn('- /local-backups/ignored-link.txt', lines)
 
     def test_compile_rules_safety_refusals(self):
         mod = load_vault_sync()
@@ -118,9 +144,11 @@ class TestVaultSync(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mod.compile_rules(v2, base_settings(v2))
 
-            # 3. Vault root marked .vlock-private or .nosync
+            # 3. Vault root marked .nosync refuses to sync (whereas .vlock-private is allowed)
             v3 = make_vault(base / 'c3')
             (v3 / '.vlock-private').write_text('{}')
+            mod.compile_rules(v3, base_settings(v3))
+            (v3 / '.nosync').write_text('')
             with self.assertRaises(SystemExit):
                 mod.compile_rules(v3, base_settings(v3))
 
@@ -130,13 +158,13 @@ class TestVaultSync(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mod.compile_rules(v4, base_settings(v4))
 
-            # 5. Missing configured root
-            v5 = make_vault(base / 'c5', roots=('workspace', 'documents', '.kb', 'organizer'))
+            # 5. Missing configured required_dir
+            v5 = make_vault(base / 'c5', dirs=('workspace', 'documents', '.kb', 'organizer'))
             with self.assertRaises(SystemExit):
-                mod.compile_rules(v5, base_settings(v5))
+                mod.compile_rules(v5, base_settings(v5, required_dirs=['.agents/skills']))
 
-            # 6. Symlinked configured root
-            v6 = make_vault(base / 'c6', roots=('workspace', 'documents', '.kb', 'organizer'))
+            # 6. Symlinked included hidden path (.agents/skills)
+            v6 = make_vault(base / 'c6', dirs=('workspace', 'documents', '.kb', 'organizer'))
             real_skills = base / 'real-skills'
             real_skills.mkdir()
             (v6 / '.agents').mkdir()
@@ -152,24 +180,27 @@ class TestVaultSync(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mod.compile_rules(v7, base_settings(v7))
 
-    def test_summarize_inventory_groups_nested_roots_accurately(self):
+    def test_summarize_inventory_groups_nested_and_custom_folders_accurately(self):
         mod = load_vault_sync()
-        roots = ['workspace', 'documents', '.kb', 'organizer', '.agents/skills']
         rows = [
             {'Path': 'AGENTS.md', 'Size': 100},
+            {'Path': '.vlock-vault', 'Size': 50},
             {'Path': '.agents/skills/vault-lock/SKILL.md', 'Size': 500},
             {'Path': '.agents/skills/vault-organizer/SKILL.md', 'Size': 700},
             {'Path': '.kb/notes.md', 'Size': 200},
             {'Path': 'workspace/proj-a/AGENTS.md', 'Size': 300},
-            {'Path': 'organizer/tacticals/Task--t1.json', 'Size': 400},
+            {'Path': 'organizer/tactical-goals/Task--tg_1.json', 'Size': 400},
+            {'Path': 'temp/draft.md', 'Size': 120},
+            {'Path': 'journal/2027-01-01.md.vlock', 'Size': 250},
         ]
-        summary = dict((name, (count, total)) for name, count, total in mod.summarize_inventory(rows, roots))
+        summary = dict((name, (count, total)) for name, count, total in mod.summarize_inventory(rows))
         self.assertEqual(summary['.agents/skills'], (2, 1200))
         self.assertEqual(summary['.kb'], (1, 200))
         self.assertEqual(summary['workspace'], (1, 300))
         self.assertEqual(summary['organizer'], (1, 400))
-        self.assertEqual(summary['documents'], (0, 0))
-        self.assertEqual(summary['AGENTS.md'], (1, 100))
+        self.assertEqual(summary['temp'], (1, 120))
+        self.assertEqual(summary['journal'], (1, 250))
+        self.assertEqual(summary['(root)'], (2, 150))
 
     def test_build_bisync_args_drive_vs_generic_remote(self):
         mod = load_vault_sync()
@@ -343,12 +374,16 @@ class TestVaultSync(unittest.TestCase):
             self.assertTrue(mod.notify(state_dir, settings, 'conflict', 'Conflicting edits', 'Conflict copies: 2.'))
             self.assertEqual(log_file.read_text(), 'conflict|Conflicting edits|Conflict copies: 2.')
 
-    def test_compile_rules_excludes_nested_root_when_ancestor_marked_private(self):
+    def test_compile_rules_excludes_nested_root_when_ancestor_has_nosync(self):
         mod = load_vault_sync()
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             vault = make_vault(base)
             (vault / '.agents' / '.VLOCK-PRIVATE').write_text('{"format":"vlock-folder","version":1}\n')
+            out_priv = mod.compile_rules(vault, base_settings(vault))
+            self.assertNotIn('- /.agents/skills', out_priv.splitlines())
+
+            (vault / '.agents' / '.NOSYNC').write_text('')
             out = mod.compile_rules(vault, base_settings(vault))
             lines = out.splitlines()
             self.assertIn('- /.agents/skills', lines)
@@ -397,6 +432,53 @@ class TestVaultSync(unittest.TestCase):
                     mod.detect_remote_type(state_dir, settings)
             self.assertIn('remote type', str(ctx.exception).lower())
 
+    def test_transport_security_rejects_unencrypted_remotes_and_tls_bypass_flags(self):
+        mod = load_vault_sync()
+        # Secure remotes pass
+        self.assertEqual(mod.validate_remote_transport({'g': {'type': 'drive'}}, 'g'), 'drive')
+        self.assertEqual(mod.validate_remote_transport({'s': {'type': 'sftp', 'host': 'example.com'}}, 's'), 'sftp')
+        self.assertEqual(
+            mod.validate_remote_transport({'w': {'type': 'webdav', 'url': 'https://dav.example.com'}}, 'w'),
+            'webdav',
+        )
+        self.assertEqual(
+            mod.validate_remote_transport({'f': {'type': 'ftp', 'explicit_tls': 'true'}}, 'f'),
+            'ftp',
+        )
+        self.assertEqual(
+            mod.validate_remote_transport(
+                {
+                    'enc': {'type': 'crypt', 'remote': 'base:vault'},
+                    'base': {'type': 's3', 'endpoint': 'https://s3.example.com'},
+                },
+                'enc',
+            ),
+            'crypt',
+        )
+
+        # Insecure remotes are rejected
+        for name, dumped in [
+            ('plain_ftp', {'plain_ftp': {'type': 'ftp', 'host': 'ftp.example.com'}}),
+            ('ftp_disabled', {'ftp_disabled': {'type': 'ftp', 'tls': 'true', 'disable_tls': 'true'}}),
+            ('http_dav', {'http_dav': {'type': 'webdav', 'url': 'http://dav.example.com'}}),
+            ('http_s3', {'http_s3': {'type': 's3', 'endpoint': 'http://minio.local:9000'}}),
+            ('no_cert', {'no_cert': {'type': 'webdav', 'url': 'https://dav.example.com', 'no_check_certificate': 'true'}}),
+            (
+                'wrapped_http',
+                {
+                    'wrapped_http': {'type': 'crypt', 'remote': 'inner:vault'},
+                    'inner': {'type': 'webdav', 'url': 'http://dav.example.com'},
+                },
+            ),
+        ]:
+            with self.assertRaises(SystemExit, msg=f'Expected {name} to be rejected'):
+                mod.validate_remote_transport(dumped, name)
+
+        # TLS bypass flags in extra_bisync_args are rejected
+        for bad_flag in ['--no-check-certificate', '--no-check-certificate=true', '--ftp-disable-tls']:
+            with self.assertRaises(SystemExit, msg=f'Expected {bad_flag} to be rejected'):
+                mod.validate_extra_bisync_args([bad_flag])
+
     def test_launchagent_template_and_skill_document_rclone_path_for_launchd(self):
         plist_raw = (ASSETS_DIR / 'launchagent.plist.template').read_text(encoding='utf-8')
         rendered = (
@@ -414,16 +496,94 @@ class TestVaultSync(unittest.TestCase):
         skill_md = (REPO_ROOT / 'skills' / 'vault-remote-sync' / 'SKILL.md').read_text(encoding='utf-8')
         self.assertIn('which rclone', skill_md)
 
+    def test_compiled_rules_with_real_rclone_lsjson(self):
+        import shutil
+        import subprocess
+        if not shutil.which('rclone'):
+            self.skipTest('rclone binary not installed')
+        mod = load_vault_sync()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vault = make_vault(base)
+            state_dir = base / 'state'
+            state_dir.mkdir()
+            for rel in [
+                '.vault-check-test1234',
+                '.vlock-vault',
+                '.vlock-private',
+                '.kb/note.md',
+                '.agents/skills/vault-lock/SKILL.md',
+                '.agents/ignored.txt',
+                '.hidden-tool/config.json',
+                '.hidden-file',
+                'temp/scratch.md',
+                'journal/2027-01-01.md.vlock',
+                'journal/.vlock-private',
+                'custom-folder/hello.txt',
+                'local-scratch/secret.txt',
+                'Local-Backups/sub/archive.bin',
+                'workspace/proj/main.py',
+                'workspace/proj/.gitignore',
+                'workspace/proj/node_modules/pkg/index.js',
+                'workspace/proj/stay-local/.nosync',
+                'workspace/proj/stay-local/huge.bin',
+                'organizer/strategic-goals/Run--sg_1.json',
+            ]:
+                p = vault / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text('x', encoding='utf-8')
+
+            rules = mod.compile_rules(vault, base_settings(vault))
+            rules_path = state_dir / 'effective.rules'
+            rules_path.write_text(rules, encoding='utf-8')
+
+            out = subprocess.check_output(
+                [
+                    'rclone', '--config', os.devnull, 'lsjson', str(vault),
+                    '-R', '--files-only', *mod.filter_args(state_dir),
+                ],
+                text=True,
+            )
+            paths = {row['Path'] for row in json.loads(out)}
+            for expected in [
+                'AGENTS.md',
+                '.vault-check-test1234',
+                '.vlock-vault',
+                '.vlock-private',
+                '.kb/note.md',
+                '.agents/skills/vault-lock/SKILL.md',
+                'temp/scratch.md',
+                'journal/2027-01-01.md.vlock',
+                'journal/.vlock-private',
+                'custom-folder/hello.txt',
+                'workspace/proj/main.py',
+                'workspace/proj/.gitignore',
+                'organizer/strategic-goals/Run--sg_1.json',
+            ]:
+                self.assertIn(expected, paths, f'Expected {expected} to be synced')
+            for excluded in [
+                '.vaultignore',
+                '.agents/ignored.txt',
+                '.hidden-tool/config.json',
+                '.hidden-file',
+                'local-scratch/secret.txt',
+                'Local-Backups/sub/archive.bin',
+                'workspace/proj/node_modules/pkg/index.js',
+                'workspace/proj/stay-local/.nosync',
+                'workspace/proj/stay-local/huge.bin',
+            ]:
+                self.assertNotIn(excluded, paths, f'Expected {excluded} to be excluded')
+
     def test_asset_templates_valid_and_harness_free(self):
         settings_example = json.loads((ASSETS_DIR / 'settings.example.json').read_text(encoding='utf-8'))
         for key in [
             'vault', 'remote', 'remote_path', 'backup_path', 'rclone_config',
-            'roots', 'marker', 'rclone', 'max_delete', 'extra_excluded_paths',
-            'extra_bisync_args', 'launchagent_label', 'notifier_cmd',
+            'required_dirs', 'extra_included_paths', 'marker', 'rclone',
+            'max_delete', 'extra_excluded_paths', 'extra_bisync_args',
+            'launchagent_label', 'notifier_cmd',
         ]:
             self.assertIn(key, settings_example)
-        self.assertIn('organizer', settings_example['roots'])
-        self.assertNotIn('planner', settings_example['roots'])
+        self.assertNotIn('roots', settings_example)
 
         ignore_text = (ASSETS_DIR / 'vaultignore.template').read_text(encoding='utf-8')
         active_lines = [
@@ -432,9 +592,9 @@ class TestVaultSync(unittest.TestCase):
         ]
         self.assertTrue(len(active_lines) > 0)
         self.assertTrue(all(line.startswith('- ') for line in active_lines))
-        self.assertIn('- *.vlock*', active_lines)
-        self.assertIn('- .vlock-private', active_lines)
-        self.assertIn('- .vlock-vault*', active_lines)
+        self.assertNotIn('- *.vlock*', active_lines)
+        self.assertNotIn('- .vlock-private', active_lines)
+        self.assertNotIn('- .vlock-vault*', active_lines)
 
         plist_raw = (ASSETS_DIR / 'launchagent.plist.template').read_text(encoding='utf-8')
         rendered = (

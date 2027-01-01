@@ -2,7 +2,7 @@
 
 **Target repository:** `/Users/sergeikravtsov/Documents/dev/vault-skills` (`git@github.com:s3298321/vault-skills.git`)  
 **Scope:** Project 1 of 3 in the vault / piframe decoupling architecture (followed by Project 2: `piframe-vault-extensions`, and Project 3: `piframe` project-first cleanup).
-*(Amendment: default folder name updated from `planner/` to `organizer/` and `validate-planner.mjs` → `validate-organizer.mjs` / `--organizer-dir` to align with `piframe-vault-organizer`.)*
+*(Amendment: default folder name updated from `planner/` to `organizer/` and `validate-planner.mjs` → `validate-organizer.mjs` to align with `piframe-vault-organizer`. Subsequent alignment fixed the organizer folder at `organizer/` (removing `--organizer-dir`), renamed `goals/` → `strategic-goals/` and `tacticals/` → `tactical-goals/`, standardized terminology on Strategic Goals and Tactical Goals, removed `activity.jsonl`, clarified `.vlock-private` as a default-private folder marker rather than a blanket ban on accessing non-`.vlock` files inside it, and updated `vault-remote-sync` to sync the vault by default — including `temp/`, custom folders, and encrypted `.vlock`/`.vlock-private`/`.vlock-vault` files — excluding top-level `local-*` folders, `.nosync` directories, unlisted root dotfiles, and `.vaultignore` patterns.)*
 
 ---
 

@@ -55,9 +55,9 @@ function samplePurpose(overrides = {}) {
   }
 }
 
-function sampleGoal(overrides = {}) {
+function sampleStrategicGoal(overrides = {}) {
   return {
-    id: 'gol_run10k',
+    id: 'sg_run10k',
     purposeId: 'pur_health',
     title: 'Run a 10K under 50 minutes',
     definition: 'Build aerobic base over 12 weeks.',
@@ -72,10 +72,10 @@ function sampleGoal(overrides = {}) {
   }
 }
 
-function sampleTactical(overrides = {}) {
+function sampleTacticalGoal(overrides = {}) {
   return {
-    id: 'tac_plan',
-    strategicGoalId: 'gol_run10k',
+    id: 'tg_plan',
+    strategicGoalId: 'sg_run10k',
     title: 'Draft 12-week training schedule',
     objective: 'Write weekly mileage plan in workspace.',
     result: '',
@@ -121,8 +121,8 @@ test('initVault scaffolds all standard directories and starter AGENTS.md', () =>
       'workspace',
       'workspace/_archive',
       'organizer/purposes',
-      'organizer/goals',
-      'organizer/tacticals',
+      'organizer/strategic-goals',
+      'organizer/tactical-goals',
       'AGENTS.md'
     ]) {
       assert.ok(existsSync(path.join(dir, rel)), `Expected ${rel} to exist`)
@@ -152,16 +152,10 @@ test('initVault is idempotent and never overwrites existing AGENTS.md', () => {
   }
 })
 
-test('initVault supports custom organizerDir and rejects symlink vault/organizer paths', () => {
+test('initVault rejects symlink vault and organizer paths', () => {
   const dir = makeTempDir()
   const outside = makeTempDir('vault-outside-')
   try {
-    const res = initVault(dir, { organizerDir: 'planning' })
-    assert.ok(existsSync(path.join(dir, 'planning/purposes')))
-    assert.ok(existsSync(path.join(dir, 'planning/goals')))
-    assert.ok(existsSync(path.join(dir, 'planning/tacticals')))
-    assert.ok(res.created.includes('planning/tacticals'))
-
     // Reject symlinked organizer directory
     const symVault = makeTempDir('vault-sym-')
     try {
@@ -182,54 +176,36 @@ test('initVault supports custom organizerDir and rejects symlink vault/organizer
 })
 
 test('parseEntityFilename splits on last -- and preserves titles containing --', () => {
-  const plain = parseEntityFilename('Q1 -- Focus--tac_1.json')
-  assert.deepEqual(plain, { title: 'Q1 -- Focus', id: 'tac_1', encrypted: false })
+  const plain = parseEntityFilename('Q1 -- Focus--tg_1.json')
+  assert.deepEqual(plain, { title: 'Q1 -- Focus', id: 'tg_1', encrypted: false })
 
-  const locked = parseEntityFilename('Secret -- Item--gol_9.json.vlock')
-  assert.deepEqual(locked, { title: 'Secret -- Item', id: 'gol_9', encrypted: true })
+  const locked = parseEntityFilename('Secret -- Item--sg_9.json.vlock')
+  assert.deepEqual(locked, { title: 'Secret -- Item', id: 'sg_9', encrypted: true })
 
   assert.equal(parseEntityFilename('no-separator.json'), null)
   assert.equal(parseEntityFilename('Bad--bad..id.json'), null)
   assert.equal(sanitizeFilenameTitle('  ..Hello: World/Test?...  '), 'Hello World Test')
-  assert.equal(isValidEntityId('tac_123.a-b'), true)
+  assert.equal(isValidEntityId('tg_123.a-b'), true)
   assert.equal(isValidEntityId('bad--id'), false)
   assert.equal(isValidEntityId('bad..id'), false)
 })
 
-test('validateOrganizer accepts a valid planner tree with and without activity.jsonl', () => {
+test('validateOrganizer accepts a valid organizer tree', () => {
   const dir = makeTempDir()
   try {
     initVault(dir)
     const p = samplePurpose()
-    const g = sampleGoal()
-    const t = sampleTactical()
+    const sg = sampleStrategicGoal()
+    const tg = sampleTacticalGoal()
     writeJson(path.join(dir, 'organizer/purposes', `${sanitizeFilenameTitle(p.title)}--${p.id}.json`), p)
-    writeJson(path.join(dir, 'organizer/goals', `${sanitizeFilenameTitle(g.title)}--${g.id}.json`), g)
-    writeJson(path.join(dir, 'organizer/tacticals', `${sanitizeFilenameTitle(t.title)}--${t.id}.json`), t)
+    writeJson(path.join(dir, 'organizer/strategic-goals', `${sanitizeFilenameTitle(sg.title)}--${sg.id}.json`), sg)
+    writeJson(path.join(dir, 'organizer/tactical-goals', `${sanitizeFilenameTitle(tg.title)}--${tg.id}.json`), tg)
 
-    const logEntry = {
-      id: 'log_1',
-      timestamp: '2027-01-01T08:10:00.000Z',
-      actor: 'agent',
-      action: 'created',
-      entityType: 'tactical',
-      entityId: t.id,
-      entityTitle: t.title,
-      summary: `Created Tactical Goal "${t.title}"`
-    }
-    writeFileSync(path.join(dir, 'organizer/activity.jsonl'), `${JSON.stringify(logEntry)}\n`, 'utf8')
-
-    const resWithLog = validateOrganizer(dir)
-    assert.equal(resWithLog.ok, true)
-    assert.deepEqual(resWithLog.errors, [])
-    assert.deepEqual(resWithLog.warnings, [])
-    assert.deepEqual(resWithLog.counts, { purposes: 1, goals: 1, tacticals: 1, locked: 0 })
-
-    // Removing optional activity.jsonl still passes
-    rmSync(path.join(dir, 'organizer/activity.jsonl'))
-    const resNoLog = validateOrganizer(dir)
-    assert.equal(resNoLog.ok, true)
-    assert.deepEqual(resNoLog.errors, [])
+    const res = validateOrganizer(dir)
+    assert.equal(res.ok, true)
+    assert.deepEqual(res.errors, [])
+    assert.deepEqual(res.warnings, [])
+    assert.deepEqual(res.counts, { purposes: 1, strategicGoals: 1, tacticalGoals: 1, locked: 0 })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -246,18 +222,18 @@ test('validateOrganizer catches schema, enum, date, duplicate ID, broken link, f
     writeJson(path.join(dir, 'organizer/purposes/Old Title--pur_1.json'), p1)
     // 3. Duplicate ID across another purpose file
     writeJson(path.join(dir, 'organizer/purposes/Dup Purpose--pur_1.json'), samplePurpose({ id: 'pur_1', title: 'Dup Purpose' }))
-    // 4. Goal with broken purposeId + invalid targetDate + filename ID mismatch
-    const badGoal = sampleGoal({
-      id: 'gol_actual',
+    // 4. Strategic Goal with broken purposeId + invalid targetDate + filename ID mismatch
+    const badStrategicGoal = sampleStrategicGoal({
+      id: 'sg_actual',
       purposeId: 'pur_missing',
       targetDate: '2027-02-30',
       status: 'bogus'
     })
-    writeJson(path.join(dir, 'organizer/goals/Bad Goal--gol_other.json'), badGoal)
-    // 5. Tactical with invalid state, invalid action dueAt, broken strategicGoalId
-    const badTac = sampleTactical({
-      id: 'tac_bad',
-      strategicGoalId: 'gol_missing',
+    writeJson(path.join(dir, 'organizer/strategic-goals/Bad Strategic Goal--sg_other.json'), badStrategicGoal)
+    // 5. Tactical Goal with invalid state, invalid action dueAt, broken strategicGoalId
+    const badTacticalGoal = sampleTacticalGoal({
+      id: 'tg_bad',
+      strategicGoalId: 'sg_missing',
       state: 'invalid_state',
       actions: [
         {
@@ -270,7 +246,7 @@ test('validateOrganizer catches schema, enum, date, duplicate ID, broken link, f
         }
       ]
     })
-    writeJson(path.join(dir, 'organizer/tacticals/Bad Tac--tac_bad.json'), badTac)
+    writeJson(path.join(dir, 'organizer/tactical-goals/Bad Tactical Goal--tg_bad.json'), badTacticalGoal)
 
     const res = validateOrganizer(dir)
     assert.equal(res.ok, false)
@@ -295,14 +271,14 @@ test('validateOrganizer resolves .json.vlock parent IDs from filenames without r
     writeFileSync(lockedPurposePath, Buffer.from([0x56, 0x4c, 0x4f, 0x43, 0x4b, 0x00, 0xff, 0xfe]))
     chmodSync(lockedPurposePath, 0o000)
 
-    const g = sampleGoal({ id: 'gol_child', purposeId: 'pur_priv', title: 'Public Child Goal' })
-    writeJson(path.join(dir, 'organizer/goals', `${sanitizeFilenameTitle(g.title)}--${g.id}.json`), g)
+    const sg = sampleStrategicGoal({ id: 'sg_child', purposeId: 'pur_priv', title: 'Public Child Strategic Goal' })
+    writeJson(path.join(dir, 'organizer/strategic-goals', `${sanitizeFilenameTitle(sg.title)}--${sg.id}.json`), sg)
 
     const res = validateOrganizer(dir)
     assert.equal(res.ok, true, `Unexpected errors: ${JSON.stringify(res.errors)}`)
     assert.deepEqual(res.errors, [])
     assert.equal(res.counts.locked, 1)
-    assert.equal(res.counts.goals, 1)
+    assert.equal(res.counts.strategicGoals, 1)
   } finally {
     try {
       chmodSync(lockedPurposePath, 0o600)
@@ -313,14 +289,14 @@ test('validateOrganizer resolves .json.vlock parent IDs from filenames without r
   }
 })
 
-test('validateOrganizer rejects symlinked planner directories and symlinked JSON files', () => {
+test('validateOrganizer rejects symlinked organizer directories and symlinked JSON files', () => {
   const dir = makeTempDir()
   const outside = makeTempDir('vault-outside-json-')
   try {
     initVault(dir)
-    const outsideFile = path.join(outside, 'Escaped--tac_escape.json')
-    writeJson(outsideFile, sampleTactical({ id: 'tac_escape', strategicGoalId: null, title: 'Escaped' }))
-    symlinkSync(outsideFile, path.join(dir, 'organizer/tacticals/Escaped--tac_escape.json'))
+    const outsideFile = path.join(outside, 'Escaped--tg_escape.json')
+    writeJson(outsideFile, sampleTacticalGoal({ id: 'tg_escape', strategicGoalId: null, title: 'Escaped' }))
+    symlinkSync(outsideFile, path.join(dir, 'organizer/tactical-goals/Escaped--tg_escape.json'))
 
     const res = validateOrganizer(dir)
     assert.equal(res.ok, false)
@@ -330,8 +306,8 @@ test('validateOrganizer rejects symlinked planner directories and symlinked JSON
     const dir2 = makeTempDir()
     try {
       initVault(dir2)
-      rmSync(path.join(dir2, 'organizer/goals'), { recursive: true, force: true })
-      symlinkSync(outside, path.join(dir2, 'organizer/goals'))
+      rmSync(path.join(dir2, 'organizer/strategic-goals'), { recursive: true, force: true })
+      symlinkSync(outside, path.join(dir2, 'organizer/strategic-goals'))
       const res2 = validateOrganizer(dir2)
       assert.equal(res2.ok, false)
       assert.ok(res2.errors.some((e) => e.code === 'SYMLINK_FORBIDDEN'))
@@ -344,58 +320,41 @@ test('validateOrganizer rejects symlinked planner directories and symlinked JSON
   }
 })
 
-test('validateOrganizer validates activity.jsonl lines when present and fails on malformed lines', () => {
+test('validateOrganizer ignores .vlock-private markers, never reads .vlock files, and still validates public .json files inside private-marked folders', () => {
   const dir = makeTempDir()
-  try {
-    initVault(dir)
-    writeFileSync(
-      path.join(dir, 'organizer/activity.jsonl'),
-      `${JSON.stringify({ id: 'l1', timestamp: '2027-01-01T00:00:00Z', actor: 'robot', action: 'bogus', entityType: 'tactical', entityId: 't1', entityTitle: 'T', summary: 'S' })}\nnot-json\n`,
-      'utf8'
-    )
-    const res = validateOrganizer(dir)
-    assert.equal(res.ok, false)
-    assert.ok(res.errors.some((e) => e.code === 'INVALID_ACTIVITY_LOG'))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('validateOrganizer respects .vlock-private recursively and never reads files inside private planner subtrees', () => {
-  const dir = makeTempDir()
-  const privatePurpose = path.join(dir, 'organizer/purposes/Secret Purpose--pur_sec.json')
-  const privateLog = path.join(dir, 'organizer/activity.jsonl')
+  const lockedPurpose = path.join(dir, 'organizer/purposes/Secret Purpose--pur_sec.json.vlock')
   try {
     initVault(dir)
     writeFileSync(path.join(dir, 'organizer/purposes/.VLOCK-PRIVATE'), '{"format":"vlock-folder","version":1}\n')
-    writeFileSync(privatePurpose, '{"title":"DO NOT LEAK THIS SECRET", bad json')
-    chmodSync(privatePurpose, 0o000)
+    writeFileSync(lockedPurpose, Buffer.from([0x56, 0x4c, 0x4f, 0x43, 0x4b, 0x00, 0xff, 0xfe]))
+    chmodSync(lockedPurpose, 0o000)
 
-    const g = sampleGoal({ id: 'gol_pub', purposeId: 'pur_sec', title: 'Public Goal Under Private Purpose' })
-    writeJson(path.join(dir, 'organizer/goals', `${sanitizeFilenameTitle(g.title)}--${g.id}.json`), g)
+    // Public (permanently unlocked) purpose coexisting in the same .vlock-private folder
+    const pubPurpose = samplePurpose({ id: 'pur_pub', title: 'Public Purpose In Private Folder' })
+    writeJson(
+      path.join(dir, 'organizer/purposes', `${sanitizeFilenameTitle(pubPurpose.title)}--${pubPurpose.id}.json`),
+      pubPurpose
+    )
+
+    const sg = sampleStrategicGoal({ id: 'sg_pub', purposeId: 'pur_sec', title: 'Public Strategic Goal Under Locked Purpose' })
+    writeJson(path.join(dir, 'organizer/strategic-goals', `${sanitizeFilenameTitle(sg.title)}--${sg.id}.json`), sg)
 
     const res = validateOrganizer(dir)
     assert.equal(res.ok, true, `Unexpected errors: ${JSON.stringify(res.errors)}`)
     assert.equal(res.counts.locked, 1)
-    assert.equal(res.counts.purposes, 0)
-    assert.ok(!JSON.stringify(res).includes('DO NOT LEAK THIS SECRET'))
+    assert.equal(res.counts.purposes, 1)
+    assert.equal(res.counts.strategicGoals, 1)
 
-    // Also test .vlock-private on planner/ itself protects activity.jsonl and all collections
-    writeFileSync(path.join(dir, 'organizer/.vlock-private'), '{"format":"vlock-folder","version":1}\n')
-    writeFileSync(privateLog, 'unreadable secret activity log\n')
-    chmodSync(privateLog, 0o000)
-
+    // Invalid plaintext .json inside a .vlock-private folder is still validated and flagged
+    writeFileSync(path.join(dir, 'organizer/purposes/Broken Public--pur_broken.json'), '{bad json', 'utf8')
     const res2 = validateOrganizer(dir)
-    assert.equal(res2.ok, true, `Unexpected errors when planner/ is private: ${JSON.stringify(res2.errors)}`)
-    assert.equal(res2.counts.purposes, 0)
-    assert.equal(res2.counts.goals, 0)
+    assert.equal(res2.ok, false)
+    assert.ok(res2.errors.some((e) => e.code === 'MALFORMED_JSON'))
   } finally {
-    for (const p of [privatePurpose, privateLog]) {
-      try {
-        chmodSync(p, 0o600)
-      } catch {
-        // ignore
-      }
+    try {
+      chmodSync(lockedPurpose, 0o600)
+    } catch {
+      // ignore
     }
     rmSync(dir, { recursive: true, force: true })
   }
@@ -439,7 +398,7 @@ test('CLI exit codes and --json output work end-to-end', () => {
     const parsedValid = JSON.parse(validRun.stdout)
     assert.equal(parsedValid.ok, true)
 
-    writeFileSync(path.join(dir, 'organizer/tacticals/Bad--tac_x.json'), '{bad', 'utf8')
+    writeFileSync(path.join(dir, 'organizer/tactical-goals/Bad--tg_x.json'), '{bad', 'utf8')
     const invalidRun = spawnSync(process.execPath, [VALIDATE_SCRIPT, dir, '--json'], { encoding: 'utf8' })
     assert.equal(invalidRun.status, 1)
     const parsedInvalid = JSON.parse(invalidRun.stdout)
