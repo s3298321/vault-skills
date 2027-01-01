@@ -1,0 +1,21 @@
+{
+  "vault": "/path/to/your/vault",
+  "remote": "vaultdrive:",
+  "remote_path": "my-vault",
+  "backup_path": "my-vault-versions",
+  "rclone_config": null,
+  "roots": [
+    "workspace",
+    "documents",
+    ".kb",
+    "planner",
+    ".agents/skills"
+  ],
+  "marker": ".vault-check-replace-with-random-hex",
+  "rclone": "rclone",
+  "max_delete": 10,
+  "extra_excluded_paths": [],
+  "extra_bisync_args": [],
+  "launchagent_label": "com.vault-sync.default",
+  "notifier_cmd": null
+}

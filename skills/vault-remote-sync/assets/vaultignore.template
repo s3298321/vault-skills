@@ -1,0 +1,72 @@
+# Local only — do not upload this file to remote storage.
+# One rclone exclusion per line (must begin with "- "). First match wins, case insensitive.
+# Leading slash anchors a rule at the vault root. A trailing slash excludes a directory.
+# Note: vault-sync.py uses an explicit root allowlist ending in "- **", so unlisted
+# top-level folders (such as temp/, local tool directories, or private folders) are
+# excluded automatically.
+# After edits: run `vault-sync preview`. If already initialized, ask before `vault-sync rebaseline`.
+# Project-specific example: - /workspace/my-project/large-cache/
+
+# Version control, dependencies, and build outputs
+- .git
+- .git/
+- .hg/
+- .svn/
+- node_modules/
+- .npm/
+- .pnpm-store/
+- .next/
+- .nuxt/
+- .turbo/
+- .parcel-cache/
+- .cache/
+- .venv/
+- venv/
+- __pycache__/
+- .pytest_cache/
+- .mypy_cache/
+- .ruff_cache/
+- *.pyc
+- *.pyo
+- .gradle/
+- target/
+- dist/
+- build/
+- coverage/
+- .terraform/
+- .superpowers/
+
+# Private vault-lock files and common credentials/secrets (not a replacement for secret scanning)
+- *.vlock*
+- .vlock-private
+- .vlock-vault*
+- .env
+- .env.*
+- .envrc
+- .npmrc
+- .netrc
+- .ssh/
+- .aws/
+- .gnupg/
+- *.pem
+- *.key
+- *.p12
+- *.pfx
+- id_rsa*
+- id_ed25519*
+- credentials*.json
+- client_secret*.json
+- service-account*.json
+- token.json
+- rclone.conf*
+
+# OS, editor, and transfer leftovers
+- .DS_Store
+- Thumbs.db
+- .Trash/
+- ~$*
+- .~lock.*
+- *.swp
+- *.partial
+- *.tmp
+- *.crdownload
