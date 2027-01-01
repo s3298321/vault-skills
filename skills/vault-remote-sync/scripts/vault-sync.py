@@ -160,18 +160,19 @@ def run_rclone(
     return result.stdout
 
 
-def detect_remote_type(state_dir: Path, settings: dict[str, Any]) -> str | None:
+def detect_remote_type(state_dir: Path, settings: dict[str, Any]) -> str:
     remote_name = settings['remote'].rstrip(':')
     try:
         raw = run_rclone(state_dir, settings, 'config', 'dump', capture=True, timeout=15)
         dumped = json.loads(raw or '{}')
-        if isinstance(dumped, dict):
-            section = dumped.get(remote_name)
-            if isinstance(section, dict) and isinstance(section.get('type'), str):
-                return section['type'].strip().lower()
-    except (OSError, sp.SubprocessError, ValueError):
-        return None
-    return None
+    except (OSError, sp.SubprocessError, ValueError) as exc:
+        raise SystemExit(f'Failed to detect rclone remote type for {remote_name!r}: {exc}') from exc
+    if not isinstance(dumped, dict):
+        raise SystemExit(f'Failed to detect rclone remote type for {remote_name!r}: invalid config dump.')
+    section = dumped.get(remote_name)
+    if not isinstance(section, dict) or not isinstance(section.get('type'), str) or not section['type'].strip():
+        raise SystemExit(f'Failed to detect rclone remote type: remote {remote_name!r} not found in config.')
+    return section['type'].strip().lower()
 
 
 def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
@@ -206,13 +207,22 @@ def compile_rules(vault: Path, settings: dict[str, Any]) -> str:
     roots = [normalize_root(r) for r in settings.get('roots', DEFAULT_ROOTS)]
     for root in roots:
         base = vault / Path(root)
-        # Verify neither root nor any ancestor segment inside vault is a symlink
+        # Verify neither root nor any ancestor segment inside vault is a symlink,
+        # and respect recursive .vlock-private / .nosync markers on intermediate ancestors.
         cursor = vault
-        for seg in Path(root).parts:
+        ancestor_private = False
+        parts = Path(root).parts
+        for idx, seg in enumerate(parts):
             cursor = cursor / seg
             require(cursor.exists(), f'Missing configured sync root: {root}')
             require(not cursor.is_symlink(), f'Refusing symlinked sync root: {root}')
+            if idx < len(parts) - 1 and cursor.is_dir():
+                if any(entry.name.casefold() in PRIVATE_MARKERS for entry in cursor.iterdir()):
+                    ancestor_private = True
         require(base.is_dir(), f'Configured sync root is not a directory: {root}')
+        if ancestor_private:
+            excluded.add(root)
+            continue
 
         for current_path, dirs, files in os.walk(base, onerror=fail):
             rel = Path(current_path).relative_to(vault).as_posix()
@@ -708,6 +718,10 @@ def run_cli(argv: list[str] | None = None) -> None:
 
         vault: Path | None = None
         settings: dict[str, Any] = {'notifier_cmd': None}
+        if cmd in ('tick', 'now') and (state_dir / 'paused').exists():
+            require(cmd == 'tick', 'Paused. Run vault-sync resume first.')
+            return
+
         try:
             settings = load_settings(state_dir)
             vault = Path(settings['vault'])
@@ -726,15 +740,11 @@ def run_cli(argv: list[str] | None = None) -> None:
                 print('Test notification accepted.')
                 return
 
-            if cmd in ('tick', 'now') and (state_dir / 'paused').exists():
-                require(cmd == 'tick', 'Paused. Run vault-sync resume first.')
-                return
-
             execute_command(cmd, state_dir, vault, settings, lock_fd=lock.fileno())
             if cmd in ('tick', 'now', 'start', 'rebaseline'):
                 report_sync(state_dir, vault, settings)
         except (Exception, SystemExit) as exc:
-            if cmd in ('tick', 'now'):
+            if cmd in ('tick', 'now') and not (state_dir / 'paused').exists():
                 report_sync(state_dir, vault, settings, exc)
             if cmd in ('tick', 'now', 'start', 'rebaseline'):
                 save(state_dir / 'last-attempt', stamp() + f' {cmd} failed: {exc}')

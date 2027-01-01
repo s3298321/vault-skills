@@ -22,7 +22,7 @@ const JSON_SUFFIX = '.json'
 const LOCKED_SUFFIX = '.json.vlock'
 
 const ISO_TIMESTAMP_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|([+-])(\d{2}):(\d{2}))$/
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 
@@ -124,7 +124,20 @@ function isRealCalendarDate(yearStr, monthStr, dayStr) {
 }
 
 function isValidIsoTimestamp(value) {
-  return typeof value === 'string' && ISO_TIMESTAMP_RE.test(value) && !Number.isNaN(Date.parse(value))
+  if (typeof value !== 'string') return false
+  const m = ISO_TIMESTAMP_RE.exec(value)
+  if (!m) return false
+  if (!isRealCalendarDate(m[1], m[2], m[3])) return false
+  const hour = Number(m[4])
+  const minute = Number(m[5])
+  const second = Number(m[6])
+  if (hour > 23 || minute > 59 || second > 59) return false
+  if (m[7] !== 'Z') {
+    const offHour = Number(m[9])
+    const offMin = Number(m[10])
+    if (offHour > 23 || offMin > 59) return false
+  }
+  return !Number.isNaN(Date.parse(value))
 }
 
 function isValidDateOnly(value) {
@@ -282,6 +295,12 @@ function validateEntityObject(collection, obj, parsedFilename, relFile, addError
   }
   if (typeof obj.private !== 'boolean') {
     addError('INVALID_FIELD', relFile, '`private` must be a boolean.')
+  } else if (obj.private === true) {
+    addError(
+      'INVALID_FIELD',
+      relFile,
+      'Plaintext `.json` files must have `private: false`; encrypted items must use `.json.vlock`.'
+    )
   }
   if (!isValidIsoTimestamp(obj.createdAt)) {
     addError('INVALID_FIELD', relFile, '`createdAt` must be an ISO-8601 timestamp.')
@@ -386,6 +405,14 @@ function validateActivityLog(plannerAbs, plannerDirRel, addError) {
   }
 }
 
+function dirHasPrivateMarker(dirAbs) {
+  try {
+    return readdirSync(dirAbs).some((name) => name.toLowerCase() === '.vlock-private')
+  } catch {
+    return false
+  }
+}
+
 export function validatePlanner(vaultDir, options = {}) {
   const plannerDirRel = normalizeRelSubdir(options.plannerDir ?? DEFAULT_PLANNER_DIR)
   const resolvedVault = path.resolve(vaultDir)
@@ -408,8 +435,9 @@ export function validatePlanner(vaultDir, options = {}) {
     return { ok: false, plannerRoot: path.join(resolvedVault, plannerDirRel), counts, errors, warnings }
   }
   const realVault = realpathSync(resolvedVault)
+  let plannerSubtreePrivate = dirHasPrivateMarker(realVault)
 
-  // Check every prefix segment of plannerDirRel for symlinks
+  // Check every prefix segment of plannerDirRel for symlinks and .vlock-private markers
   let plannerCursor = realVault
   let plannerExists = true
   for (const seg of plannerDirRel.split('/')) {
@@ -423,6 +451,9 @@ export function validatePlanner(vaultDir, options = {}) {
       if (!st.isDirectory()) {
         addError('INVALID_PLANNER_ROOT', plannerDirRel, `Planner path is not a directory: ${plannerDirRel}`)
         return { ok: false, plannerRoot: plannerCursor, counts, errors, warnings }
+      }
+      if (dirHasPrivateMarker(plannerCursor)) {
+        plannerSubtreePrivate = true
       }
     } catch (err) {
       if (err && err.code === 'ENOENT') {
@@ -465,9 +496,10 @@ export function validatePlanner(vaultDir, options = {}) {
       continue
     }
 
+    const collectionPrivate = plannerSubtreePrivate || dirHasPrivateMarker(colAbs)
     const entries = readdirSync(colAbs).sort()
     for (const filename of entries) {
-      if (filename === '.vlock-private' || filename === '.DS_Store') continue
+      if (filename.toLowerCase() === '.vlock-private' || filename === '.DS_Store') continue
       const fileRel = `${colRel}/${filename}`
       const fileAbs = path.join(colAbs, filename)
       const st = lstatSync(fileAbs)
@@ -491,8 +523,9 @@ export function validatePlanner(vaultDir, options = {}) {
         knownIds[collection].add(parsed.id)
       }
 
-      if (parsed.encrypted) {
-        // STRICT PRIVACY INVARIANT: Never open or read `.vlock` contents.
+      if (parsed.encrypted || collectionPrivate) {
+        // STRICT PRIVACY INVARIANT: Never open or read `.vlock` files or any file
+        // inside a `.vlock-private` subtree.
         counts.locked += 1
         continue
       }
@@ -529,7 +562,9 @@ export function validatePlanner(vaultDir, options = {}) {
     }
   }
 
-  validateActivityLog(plannerAbs, plannerDirRel, addError)
+  if (!plannerSubtreePrivate) {
+    validateActivityLog(plannerAbs, plannerDirRel, addError)
+  }
 
   return {
     ok: errors.length === 0,

@@ -8,7 +8,7 @@ const SKILLS_ROOT = path.join(REPO_ROOT, 'skills')
 
 const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const FORBIDDEN_HARNESS_RE =
-  /\b(piframe|pifenc|piflock|pifprivate|organizer_create_|organizer_list)\b|\.pi\/|\.piframe\//i
+  /\b(?:piframe|pifenc|piflock|pifprivate|organizer_list)\b|\borganizer_create_|\.pi\/|\.piframe\//i
 
 function parseFrontmatter(raw) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw)
@@ -89,6 +89,22 @@ test('every skill directory has valid agentskills.io SKILL.md frontmatter', () =
       fm.description.length <= 1024,
       `Skill '${dirName}' description must be <= 1024 chars (got ${fm.description.length})`
     )
+  }
+})
+
+test('FORBIDDEN_HARNESS_RE catches organizer_create_* and all banned harness tokens', () => {
+  for (const sample of [
+    'piframe',
+    'pifenc',
+    'piflock',
+    'pifprivate',
+    'organizer_create_goal',
+    'organizer_create_tactical',
+    'organizer_list',
+    '.pi/settings.json',
+    '.piframe/settings.json'
+  ]) {
+    assert.match(sample, FORBIDDEN_HARNESS_RE, `Expected FORBIDDEN_HARNESS_RE to match '${sample}'`)
   }
 })
 

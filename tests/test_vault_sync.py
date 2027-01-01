@@ -343,6 +343,77 @@ class TestVaultSync(unittest.TestCase):
             self.assertTrue(mod.notify(state_dir, settings, 'conflict', 'Conflicting edits', 'Conflict copies: 2.'))
             self.assertEqual(log_file.read_text(), 'conflict|Conflicting edits|Conflict copies: 2.')
 
+    def test_compile_rules_excludes_nested_root_when_ancestor_marked_private(self):
+        mod = load_vault_sync()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vault = make_vault(base)
+            (vault / '.agents' / '.VLOCK-PRIVATE').write_text('{"format":"vlock-folder","version":1}\n')
+            out = mod.compile_rules(vault, base_settings(vault))
+            lines = out.splitlines()
+            self.assertIn('- /.agents/skills', lines)
+            self.assertIn('- /.agents/skills/', lines)
+            self.assertLess(lines.index('- /.agents/skills/'), lines.index('+ /.agents/skills/**'))
+
+    def test_run_cli_paused_now_does_not_fire_alert_or_overwrite_last_attempt(self):
+        mod = load_vault_sync()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vault = make_vault(base)
+            state_dir = base / 'state'
+            state_dir.mkdir()
+            log_file = base / 'notify.log'
+            script = base / 'mock-notify.py'
+            script.write_text(
+                f'#!{sys.executable}\n'
+                'import sys, pathlib\n'
+                f'pathlib.Path({str(log_file)!r}).write_text("|".join(sys.argv[1:]))\n'
+            )
+            script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+            settings = base_settings(vault, notifier_cmd=str(script))
+            (state_dir / 'settings.json').write_text(json.dumps(settings))
+            (state_dir / 'active.rules').write_text(mod.compile_rules(vault, settings))
+            (state_dir / 'paused').touch()
+            (state_dir / 'last-attempt').write_text('previous OK')
+
+            with self.assertRaises(SystemExit) as ctx:
+                mod.run_cli(['--state-dir', str(state_dir), 'now'])
+            self.assertIn('Paused', str(ctx.exception))
+            self.assertFalse(log_file.exists(), 'Paused now must NOT fire failure notification')
+            self.assertFalse((state_dir / 'alerts.json').exists(), 'Paused now must NOT record failure alert')
+            self.assertEqual((state_dir / 'last-attempt').read_text(), 'previous OK')
+
+    def test_detect_remote_type_fails_closed_on_rclone_error(self):
+        mod = load_vault_sync()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            vault = make_vault(base)
+            state_dir = base / 'state'
+            state_dir.mkdir()
+            settings = base_settings(vault)
+            with mock.patch.object(mod, 'run_rclone', side_effect=mod.sp.CalledProcessError(1, ['rclone'])):
+                with self.assertRaises(SystemExit) as ctx:
+                    mod.detect_remote_type(state_dir, settings)
+            self.assertIn('remote type', str(ctx.exception).lower())
+
+    def test_launchagent_template_and_skill_document_rclone_path_for_launchd(self):
+        plist_raw = (ASSETS_DIR / 'launchagent.plist.template').read_text(encoding='utf-8')
+        rendered = (
+            plist_raw
+            .replace('__LABEL__', 'com.vault-sync.test')
+            .replace('__PYTHON__', '/usr/bin/python3')
+            .replace('__SCRIPT__', '/usr/local/bin/vault-sync')
+            .replace('__STATE_DIR__', '/tmp/vault-sync')
+        )
+        parsed_plist = plistlib.loads(rendered.encode('utf-8'))
+        env_vars = parsed_plist.get('EnvironmentVariables', {})
+        self.assertIn('/opt/homebrew/bin', env_vars.get('PATH', ''))
+        self.assertIn('/usr/local/bin', env_vars.get('PATH', ''))
+
+        skill_md = (REPO_ROOT / 'skills' / 'vault-remote-sync' / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('which rclone', skill_md)
+
     def test_asset_templates_valid_and_harness_free(self):
         settings_example = json.loads((ASSETS_DIR / 'settings.example.json').read_text(encoding='utf-8'))
         for key in [

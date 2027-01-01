@@ -361,6 +361,73 @@ test('validatePlanner validates activity.jsonl lines when present and fails on m
   }
 })
 
+test('validatePlanner respects .vlock-private recursively and never reads files inside private planner subtrees', () => {
+  const dir = makeTempDir()
+  const privatePurpose = path.join(dir, 'planner/purposes/Secret Purpose--pur_sec.json')
+  const privateLog = path.join(dir, 'planner/activity.jsonl')
+  try {
+    initVault(dir)
+    writeFileSync(path.join(dir, 'planner/purposes/.VLOCK-PRIVATE'), '{"format":"vlock-folder","version":1}\n')
+    writeFileSync(privatePurpose, '{"title":"DO NOT LEAK THIS SECRET", bad json')
+    chmodSync(privatePurpose, 0o000)
+
+    const g = sampleGoal({ id: 'gol_pub', purposeId: 'pur_sec', title: 'Public Goal Under Private Purpose' })
+    writeJson(path.join(dir, 'planner/goals', `${sanitizeFilenameTitle(g.title)}--${g.id}.json`), g)
+
+    const res = validatePlanner(dir)
+    assert.equal(res.ok, true, `Unexpected errors: ${JSON.stringify(res.errors)}`)
+    assert.equal(res.counts.locked, 1)
+    assert.equal(res.counts.purposes, 0)
+    assert.ok(!JSON.stringify(res).includes('DO NOT LEAK THIS SECRET'))
+
+    // Also test .vlock-private on planner/ itself protects activity.jsonl and all collections
+    writeFileSync(path.join(dir, 'planner/.vlock-private'), '{"format":"vlock-folder","version":1}\n')
+    writeFileSync(privateLog, 'unreadable secret activity log\n')
+    chmodSync(privateLog, 0o000)
+
+    const res2 = validatePlanner(dir)
+    assert.equal(res2.ok, true, `Unexpected errors when planner/ is private: ${JSON.stringify(res2.errors)}`)
+    assert.equal(res2.counts.purposes, 0)
+    assert.equal(res2.counts.goals, 0)
+  } finally {
+    for (const p of [privatePurpose, privateLog]) {
+      try {
+        chmodSync(p, 0o600)
+      } catch {
+        // ignore
+      }
+    }
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('validatePlanner rejects rolled-over ISO timestamps, invalid offsets, and private: true on plaintext json', () => {
+  const dir = makeTempDir()
+  try {
+    initVault(dir)
+    const bad = samplePurpose({
+      id: 'pur_ts',
+      title: 'Bad Timestamps And Private',
+      private: true,
+      createdAt: '2027-02-30T12:00:00.000Z',
+      updatedAt: '2027-01-01T12:00:00+29:99'
+    })
+    writeJson(
+      path.join(dir, 'planner/purposes', `${sanitizeFilenameTitle(bad.title)}--${bad.id}.json`),
+      bad
+    )
+
+    const res = validatePlanner(dir)
+    assert.equal(res.ok, false)
+    const messages = res.errors.map((e) => e.message).join('\n')
+    assert.match(messages, /createdAt/u)
+    assert.match(messages, /updatedAt/u)
+    assert.match(messages, /private/u)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('CLI exit codes and --json output work end-to-end', () => {
   const dir = makeTempDir()
   try {

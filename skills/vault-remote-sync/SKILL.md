@@ -31,7 +31,7 @@ Use this skill to configure and operate safe, two-way synchronization between a 
 2. **Add `.vaultignore` to the vault root:** Copy `assets/vaultignore.template` to `<vault>/.vaultignore`.
 3. **Create the state directory and `settings.json`:**
    - Default state dir: `~/Library/Application Support/vault-sync` (macOS) or `~/.local/share/vault-sync` (Linux). Override anytime with `--state-dir <dir>` or `VAULT_SYNC_STATE_DIR` (useful when syncing multiple vaults).
-   - Copy `assets/settings.example.json` to `<state-dir>/settings.json` and fill in `vault`, `remote`, `remote_path`, `backup_path`, `roots` (omit any root your vault does not use), and a unique `marker` (e.g. `.vault-check-<random-hex>`).
+   - Copy `assets/settings.example.json` to `<state-dir>/settings.json` and fill in `vault`, `remote`, `remote_path`, `backup_path`, `roots` (omit any root your vault does not use), and a unique `marker` (e.g. `.vault-check-<random-hex>`). For scheduled runs (`launchd` / `cron`), set `"rclone"` to the absolute binary path returned by `which rclone` (e.g. `/opt/homebrew/bin/rclone`), because background schedulers use a minimal `PATH`.
 4. **Install `vault-sync.py`:** Copy or symlink `scripts/vault-sync.py` to `~/.local/bin/vault-sync` (`chmod +x`), or run it directly with `python3 scripts/vault-sync.py`.
 5. **Configure the isolated `rclone` remote:**
    ```bash
