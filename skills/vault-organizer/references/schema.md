@@ -12,9 +12,8 @@ organizer/
 │   └── <safe-title>--<id>.json         (or .json.vlock if locked)
 ├── goals/
 │   └── <safe-title>--<id>.json         (or .json.vlock if locked)
-├── tacticals/
-│   └── <safe-title>--<id>.json         (or .json.vlock if locked)
-└── activity.jsonl                      (optional append-only event log)
+└── tacticals/
+    └── <safe-title>--<id>.json         (or .json.vlock if locked)
 ```
 
 ---
@@ -181,30 +180,3 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 - **`TacticalAction`:** `{ id: string, label: string, dueAt: null | "YYYY-MM-DD" | "YYYY-MM-DDTHH:mm", status: "planned" | "done" | "cancelled", createdAt: ISOString, updatedAt: ISOString }`
 - **`TacticalAssociation`:** `{ id: string, source: string, kind: string, name: string, reference: string, addedAt: ISOString }`
   - For vault files/folders, use `source: "filesystem"`, `kind: "file" | "folder"`, `name: "<basename>"`, and `reference: "<vault-relative-posix-path>"`. Other `source` strings are preserved for extensibility.
-
----
-
-## 5. Activity Log (`organizer/activity.jsonl`, Optional)
-
-Append-only newline-delimited JSON. **Never log locked (`.vlock`) items.**
-
-Each line is a JSON object:
-```json
-{
-  "id": "log_1",
-  "timestamp": "2027-01-01T08:10:00.000Z",
-  "actor": "agent",
-  "action": "state_changed",
-  "entityType": "tactical",
-  "entityId": "tac_plan",
-  "entityTitle": "Draft 12-week training schedule",
-  "summary": "Changed state of Tactical Goal \"Draft 12-week training schedule\" from requires_action to done",
-  "changes": [{ "field": "state", "from": "requires_action", "to": "done" }]
-}
-```
-
-- `actor`: `"user" | "agent"`
-- `entityType`: `"purpose" | "goal" | "tactical"`
-- `action`: one of `created`, `updated`, `archived`, `unarchived`, `state_changed`, `target_date_added`, `target_date_changed`, `target_date_removed`, `reparented`, `deleted`, `journal_added`, `journal_updated`, `journal_deleted`, `association_added`, `association_removed`, `action_added`, `action_updated`, `action_deleted`
-- `changes` (optional): `Array<{ field: string, from: unknown, to: unknown }>`
-- `details` (optional): `Record<string, unknown>`

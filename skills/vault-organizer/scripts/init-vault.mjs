@@ -23,11 +23,11 @@ This directory is a personal vault following the \`vault-organizer\` structure.
 - \`documents/\` — Persistent reusable documents (administrative PDFs, records, contracts, statements).
 - \`temp/\` — Temporary files and disposable drafts safe to lose (not synced).
 - \`workspace/\` — Active projects, issues, and initiatives (one folder per topic, lowercase-hyphenated, <= 5 words; keep \`AGENTS.md\` and optional \`MEMORY.md\` inside each project). Retired projects live in \`workspace/_archive/\`.
-- \`organizer/\` — Structured personal planning entities (\`purposes/\`, \`goals/\`, \`tacticals/\`, optional \`activity.jsonl\`).
+- \`organizer/\` — Structured personal planning entities (\`purposes/\`, \`strategic-goals/\`, \`tactical-goals/\`).
 
 ## Custom Folders
 
-*(Document any additional vault-specific top-level folders here, such as a private \`journal/\` directory.)*
+*(Optionally document any additional vault-specific top-level folders here.)*
 `
 
 function normalizeRelSubdir(raw, flagName) {
@@ -113,8 +113,8 @@ export function initVault(vaultDir, options = {}) {
     'workspace/_archive',
     organizerDir,
     `${organizerDir}/purposes`,
-    `${organizerDir}/goals`,
-    `${organizerDir}/tacticals`
+    `${organizerDir}/strategic-goals`,
+    `${organizerDir}/tactical-goals`
   ]
 
   const created = []
