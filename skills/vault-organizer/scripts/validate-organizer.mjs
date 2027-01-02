@@ -36,6 +36,7 @@ const VALID_TACTICAL_GOAL_STATES = new Set([
   'done'
 ])
 const VALID_ACTION_STATUSES = new Set(['planned', 'done', 'cancelled'])
+const VALID_ROUTINE_STATUSES = new Set(['ongoing', 'stopped'])
 
 export function sanitizeFilenameTitle(title) {
   if (typeof title !== 'string') return 'untitled'
@@ -202,6 +203,42 @@ function validateActionsArray(actions, relFile, addError) {
   }
 }
 
+function validateRoutinesArray(routines, relFile, addError) {
+  if (!Array.isArray(routines)) {
+    addError('INVALID_FIELD', relFile, '`routines` must be an array.')
+    return
+  }
+  for (let i = 0; i < routines.length; i++) {
+    const routine = routines[i]
+    if (!isPlainObject(routine)) {
+      addError('INVALID_FIELD', relFile, `\`routines[${i}]\` must be an object.`)
+      continue
+    }
+    if (typeof routine.id !== 'string' || !routine.id.trim()) {
+      addError('INVALID_FIELD', relFile, `\`routines[${i}].id\` must be a non-empty string.`)
+    }
+    if (typeof routine.label !== 'string' || !routine.label.trim()) {
+      addError('INVALID_FIELD', relFile, `\`routines[${i}].label\` must be a non-empty string.`)
+    }
+    if (routine.endDate !== null && !isValidDateOnly(routine.endDate)) {
+      addError(
+        'INVALID_FIELD',
+        relFile,
+        `\`routines[${i}].endDate\` must be null or a valid YYYY-MM-DD date.`
+      )
+    }
+    if (!VALID_ROUTINE_STATUSES.has(routine.status)) {
+      addError('INVALID_FIELD', relFile, `\`routines[${i}].status\` must be ongoing or stopped.`)
+    }
+    if (!isValidIsoTimestamp(routine.createdAt)) {
+      addError('INVALID_FIELD', relFile, `\`routines[${i}].createdAt\` must be an ISO-8601 timestamp.`)
+    }
+    if (!isValidIsoTimestamp(routine.updatedAt)) {
+      addError('INVALID_FIELD', relFile, `\`routines[${i}].updatedAt\` must be an ISO-8601 timestamp.`)
+    }
+  }
+}
+
 function validateAssociationsArray(associations, relFile, addError) {
   if (!Array.isArray(associations)) {
     addError('INVALID_FIELD', relFile, '`associations` must be an array.')
@@ -308,6 +345,9 @@ function validateEntityObject(collection, obj, parsedFilename, relFile, addError
     }
     validateAssociationsArray(obj.associations, relFile, addError)
     validateActionsArray(obj.actions, relFile, addError)
+    if (obj.routines !== undefined) {
+      validateRoutinesArray(obj.routines, relFile, addError)
+    }
   }
 }
 
