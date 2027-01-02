@@ -28,7 +28,7 @@ A vault organizes personal work into five core folders plus root `AGENTS.md` and
 
 ### Workspace Project Conventions
 - **Folder naming:** Descriptive and short, **no more than 5 words**, always **lowercase separated by hyphens** (e.g., `home-network-upgrade`).
-- **Project memory:** Keep an `AGENTS.md` inside each project folder summarizing its premise, approach, and objective. Add a `MEMORY.md` when a long-running project needs persistent working memory across sessions.
+- **Project memory & agent notes:** Keep an `AGENTS.md` inside each project folder summarizing its premise, approach, and objective. Add a `MEMORY.md` when a long-running project needs persistent working memory across sessions. Record agent observations, progress updates, rationale, and working notes in `.kb/` (for cross-project knowledge) or in the dedicated project subfolder under `workspace/<project>/` — **never** in organizer `journal[]` entries or personal `journal/` folders unless explicitly asked.
 - **Temporal awareness:** Always pay attention to the user's message timestamp, the current date, and file creation/modification dates, timing is often critical context.
 - **Custom folders:** Users may add custom top-level folders (such as `journal/`) and optionally document their rules in root `AGENTS.md`.
 
@@ -40,23 +40,23 @@ Organizer structures personal execution across three altitudes:
 
 ### Tier 1: Purpose (`organizer/purposes/` — *Why*, enduring life compass)
 - **What it is:** A stable, overarching life purpose (most people keep **2–4**).
-- **How to work with it:** Capture guiding principles in `definition` and use its **Journal** for ongoing steering reflections (*"what matters right now?"*, *"where am I drifting?"*, *"which Strategic Goals should start, pause, or pivot?"*). Broad directions without a finish line stay in Purpose journals rather than becoming vague Strategic Goals.
+- **How to work with it:** Capture guiding principles in `definition`. A Purpose's **Journal** (`journal[]`) is for the owner's ongoing steering reflections (*"what matters right now?"*, *"where am I drifting?"*, *"which Strategic Goals should start, pause, or pivot?"*). Broad directions without a finish line stay in Purpose reflections rather than becoming vague Strategic Goals. Agents do not write to a Purpose's `journal[]` unless explicitly asked.
 
 ### Tier 2: Strategic Goal (`organizer/strategic-goals/` — *What & measurable outcome*)
 - **What it is:** A concrete, achievable, measurable medium-to-long-term commitment nested under a `purposeId` (or `null`).
 - **Required clarity:**
-  - **Definition:** Scope, strategy, key constraints.
-  - **Result:** Observable, verifiable finish condition (not vague effort). Update with the actual outcome when finished or pivoted.
-  - **Target Date:** Concrete `YYYY-MM-DD` horizon. Moderate tolerance for deliberate pivots — always log pivot rationale in the Strategic Goal's journal.
+  - **Definition:** Scope, strategy, key constraints, and the observable, verifiable target outcome / finish condition (not vague effort).
+  - **Result:** **Leave empty (`""`) while the goal is active.** Do not write the planned or target outcome here (that belongs in `definition`). Fill `result` only at the end — when the Strategic Goal is done, cancelled, pivoted, or otherwise closed — with the actual outcome of the work on this goal.
+  - **Target Date:** Concrete `YYYY-MM-DD` horizon. Moderate tolerance for deliberate pivots — record agent-tracked pivot rationale in the relevant `workspace/<project>/` folder or `.kb/`; only append to the Strategic Goal's `journal[]` if the user explicitly asks.
   - **Status:** `active` or `archived`.
 
 ### Tier 3: Tactical Goal (`organizer/tactical-goals/` — *How & concrete delivery*)
 - **What it is:** A short-to-medium horizon deliverable or recurring practice with a rigid timeline.
-- **Linked to a Strategic Goal (`strategicGoalId` set):** Advances a Strategic Goal; should have a concrete `targetDate`, unless the absence of it is explained in its journal.
+- **Linked to a Strategic Goal (`strategicGoalId` set):** Advances a Strategic Goal; should have a concrete `targetDate`, or document why it is omitted in the associated `workspace/<project>/` folder (do not write a `journal[]` entry unless the user explicitly asks).
 - **Standalone (`strategicGoalId: null`):** One-off errands or small tasks outside any long-term strategy; `targetDate` optional.
 - **Key fields:**
-  - **Objective:** Crisp deliverable or recurring cadence + trigger cue. If the first concrete action isn't obvious, the Tactical Goal is too vague, so before that the Tactical Goal is actually research and clarification, which can be a valid Tactical Goal in itself.
-  - **Result:** Concrete deliverable proof or outcome upon completion.
+  - **Objective:** Crisp formulation of the deliverable/result to be achieved, or recurring cadence + trigger cue. If the first concrete action isn't obvious, the Tactical Goal is too vague, so before that the Tactical Goal is actually research and clarification, which can be a valid Tactical Goal in itself.
+  - **Result:** **Leave empty (`""`) while the goal is open/active.** Do not write the planned result to be achieved here (that belongs in `objective`). Fill `result` only at the end — when the Tactical Goal is done, cancelled, or otherwise closed — with the actual outcome of the work on this goal (concrete deliverable proof, summary of what happened, or why it was closed).
   - **Associations:** Link vault files/folders (`source: "filesystem"`, vault-relative paths under `workspace/`, `documents/`, `.kb/`, etc.) *to* the Tactical Goal. Keep files organized naturally in the vault; attach paths to organizer items, never vice versa.
   - **Actions:** Lightweight steps within a Tactical Goal (`{ id, label, dueAt, status }`, where `dueAt` is `null`, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` and `status` is `planned | done | cancelled`). Actions never automatically change the Tactical Goal's Kanban `state`.
 
@@ -77,11 +77,14 @@ Organizer structures personal execution across three altitudes:
 
 ## 4. Journaling, Review Cadences & Anti-Patterns
 
-- **Journaling:** Prefer appending concise timestamped `JournalEntry` objects to `journal[]` rather than rewriting older entries so the decision trail remains intact.
+- **Journaling (human-owned by default):** **Do NOT write, append, update, or delete journal entries unless the user explicitly asks you to.** This rule applies equally to `journal[]` arrays on organizer entities (Purposes, Strategic Goals, Tactical Goals) and to any personal `journal/` folder in the vault.
+  - **Where agents record notes instead:** Write agent observations, progress updates, research findings, pivot rationale, and working notes to `.kb/` (cross-project knowledge) or to the dedicated project subfolder under `workspace/<project>/` (such as `MEMORY.md` or project notes).
+  - **No implicit triggers:** General requests such as *"update the vault"*, *"save our progress"*, *"run a weekly review"*, *"push the target date"*, or *"leave targetDate blank"* are **not** explicit permission to write a journal entry. Do not treat organizer `journal[]` as an agent audit trail, progress log, or scratchpad.
+  - **When explicitly asked:** If the user explicitly instructs you to add or update a journal entry, prefer appending concise timestamped `JournalEntry` objects to `journal[]` rather than rewriting older entries (unless explicitly asked to edit an existing entry) so the decision trail remains intact.
 - **Daily check-in:** Inspect `requires_action` (sorted by nearest `targetDate`), `requires_routine`, upcoming `action_planned` / action `dueAt` dates, and any `waiting` item whose follow-up date arrived — alongside any connected calendar when asked what's on the docket, on their plate, or coming up; pick **priorities** for today.
-- **Weekly review:** Audit `waiting`, audit `requires_action` & `requires_routine`, scan `benched`, verify every `active` Strategic Goal has at least one live Tactical Goal, and log brief progress entries on active Strategic Goals only if some meaningful progress was made.
-- **Monthly reset:** Revisit Purposes, evaluate active Strategic Goals against `result` and `targetDate` (continue, pivot with rationale, or archive), think if the strategy is still the best we can do.
-- **Anti-patterns:** Vague Strategic Goals (disguised directions), unanchored routines without cadence/cue, and over-planning dozens of speculative distant Tactical Goals.
+- **Weekly review:** Audit `waiting`, audit `requires_action` & `requires_routine`, scan `benched`, verify every `active` Strategic Goal has at least one live Tactical Goal, and record meaningful progress or observations in the relevant `workspace/<project>/` folder or `.kb/` (only log entries in a Strategic Goal's `journal[]` if the user explicitly asks).
+- **Monthly reset:** Revisit Purposes, evaluate active Strategic Goals against `definition` and `targetDate` (continue, pivot, or archive — filling `result` when closing), think if the strategy is still the best we can do.
+- **Anti-patterns:** Vague Strategic Goals (disguised directions), unanchored routines without cadence/cue, over-planning dozens of speculative distant Tactical Goals, pre-filling `result` with expected/target outcomes instead of leaving it empty until the goal is done, cancelled, or otherwise closed, and agents writing unprompted observations or progress logs into organizer `journal[]` entries (or personal `journal/` folders) instead of `.kb/` or `workspace/<project>/`.
 
 ---
 
@@ -91,7 +94,7 @@ Read [`references/schema.md`](references/schema.md) for the exact JSON schemas, 
 
 Follow these rules whenever creating, editing, or deleting organizer files:
 
-1. **Read before editing & preserve unknown fields:** Load the current JSON file before writing changes. Always bump `updatedAt` to the current ISO-8601 UTC timestamp.
+1. **Read before editing & preserve unknown fields:** Load the current JSON file before writing changes. Preserve existing `journal[]` entries untouched unless the user explicitly asked to add or update a journal entry. Always bump `updatedAt` to the current ISO-8601 UTC timestamp.
 2. **Keep filenames aligned:** Store entities as `<safe-title>--<id>.json`. When changing `title`, rename the file to match `<safe-title>--<id>.json`.
 3. **Independent archiving:** Archiving (`status: "archived"`) is independent and non-cascading across Purposes, Strategic Goals, and Tactical Goals.
 4. **Safe deletion & locked files (`.json.vlock`):**

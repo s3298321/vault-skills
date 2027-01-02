@@ -169,3 +169,24 @@ test('vault-lock enforces human-only privacy boundary with no scripts directory'
     assert.ok(formatMd.includes(token), `references/format.md must specify normative token '${token}'`)
   }
 })
+
+test('vault-organizer restricts journal writes to explicit requests and directs agent notes to .kb/ or workspace/', () => {
+  const skillMd = readFileSync(path.join(SKILLS_ROOT, 'vault-organizer', 'SKILL.md'), 'utf8')
+  assert.match(skillMd, /Do NOT write, append, update, or delete journal entries unless the user explicitly asks/iu)
+  assert.match(skillMd, /\.kb\/[\s\S]*workspace\/<project>\//u)
+  assert.doesNotMatch(skillMd, /always log pivot rationale in the Strategic Goal's journal/iu)
+  assert.doesNotMatch(skillMd, /unless the absence of it is explained in its journal/iu)
+  assert.doesNotMatch(skillMd, /log brief progress entries on active Strategic Goals/iu)
+})
+
+test('vault-organizer specifies that result stays empty until closed and planned outcomes belong in definition/objective', () => {
+  const skillMd = readFileSync(path.join(SKILLS_ROOT, 'vault-organizer', 'SKILL.md'), 'utf8')
+  const schemaMd = readFileSync(path.join(SKILLS_ROOT, 'vault-organizer', 'references', 'schema.md'), 'utf8')
+
+  assert.match(skillMd, /Leave empty \(`""`\) while the goal is active/u)
+  assert.match(skillMd, /Leave empty \(`""`\) while the goal is open\/active/u)
+  assert.match(skillMd, /done, cancelled,.*closed/iu)
+  assert.doesNotMatch(skillMd, /\*\*Result:\*\*\s*Observable, verifiable finish condition/iu)
+  assert.doesNotMatch(schemaMd, /"result":\s*"Timed 10K run under 50:00\."/u)
+  assert.doesNotMatch(schemaMd, /Measurable finish condition or achieved outcome/iu)
+})

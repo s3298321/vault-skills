@@ -95,8 +95,8 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
   "id": "sg_run10k",
   "purposeId": "pur_health",
   "title": "Run a 10K under 50 minutes",
-  "definition": "Build aerobic base over 12 weeks; 3-4 runs per week.",
-  "result": "Timed 10K run under 50:00.",
+  "definition": "Build aerobic base over 12 weeks (3-4 runs per week) to complete a timed 10K run under 50:00.",
+  "result": "",
   "targetDate": "2027-04-01",
   "status": "active",
   "journal": [],
@@ -111,8 +111,8 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `id` | `string` | Valid entity ID; matches filename `<id>` |
 | `purposeId` | `string \| null` | `null` or ID of an existing Purpose (plaintext or `.json.vlock`) |
 | `title` | `string` | Non-empty |
-| `definition` | `string` | Scope, strategy, key constraints |
-| `result` | `string` | Measurable finish condition or achieved outcome |
+| `definition` | `string` | Scope, strategy, key constraints, and target outcome / finish condition |
+| `result` | `string` | Leave empty (`""`) while active; fill only when done, cancelled, or otherwise closed with the actual outcome of the work (never the planned goal — that belongs in `definition`) |
 | `targetDate` | `string \| null` | `null` or `"YYYY-MM-DD"` |
 | `status` | `"active" \| "archived"` | Non-cascading |
 | `journal` | `JournalEntry[]` | Chronological entries |
@@ -163,8 +163,8 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `id` | `string` | Valid entity ID; matches filename `<id>` |
 | `strategicGoalId` | `string \| null` | `null` (standalone) or ID of an existing Strategic Goal (plaintext or `.json.vlock`) |
 | `title` | `string` | Non-empty |
-| `objective` | `string` | Concrete deliverable or routine cadence/trigger |
-| `result` | `string` | Proof of delivery / completion outcome |
+| `objective` | `string` | Concrete deliverable/result to be achieved, or routine cadence/trigger |
+| `result` | `string` | Leave empty (`""`) while open/active; fill only when done, cancelled, or otherwise closed with the actual outcome of the work (never the planned goal — that belongs in `objective`) |
 | `targetDate` | `string \| null` | `null` or `"YYYY-MM-DD"` |
 | `state` | `TacticalGoalState` | `"requires_action" \| "action_planned" \| "requires_routine" \| "waiting" \| "benched" \| "done"` |
 | `status` | `"active" \| "archived"` | Non-cascading |
@@ -176,7 +176,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 
 ### 4.4 Sub-Objects
 
-- **`JournalEntry`:** `{ id: string, timestamp: ISOString, text: string, updatedAt?: ISOString }`
+- **`JournalEntry`:** `{ id: string, timestamp: ISOString, text: string, updatedAt?: ISOString }` — Human-owned by default; agents must not write, append, or update `journal[]` entries unless explicitly asked (record agent observations and progress in `.kb/` or `workspace/<project>/` instead).
 - **`TacticalGoalAction`:** `{ id: string, label: string, dueAt: null | "YYYY-MM-DD" | "YYYY-MM-DDTHH:mm", status: "planned" | "done" | "cancelled", createdAt: ISOString, updatedAt: ISOString }`
 - **`TacticalGoalAssociation`:** `{ id: string, source: string, kind: string, name: string, reference: string, addedAt: ISOString }`
   - For vault files/folders, use `source: "filesystem"`, `kind: "file" | "folder"`, `name: "<basename>"`, and `reference: "<vault-relative-posix-path>"`. Other `source` strings are preserved for extensibility.
