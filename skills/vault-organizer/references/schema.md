@@ -49,7 +49,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | Field(s) | Format |
 | --- | --- |
 | `createdAt`, `updatedAt`, `timestamp`, `addedAt` | ISO-8601 UTC timestamp, e.g. `"2027-01-01T12:00:00.000Z"` |
-| `targetDate` | `null` or valid calendar date `"YYYY-MM-DD"` |
+| `targetDate`, `routines[].endDate` | `null` or valid calendar date `"YYYY-MM-DD"` |
 | `actions[].dueAt` | `null`, valid calendar date `"YYYY-MM-DD"`, or local datetime `"YYYY-MM-DDTHH:mm"` |
 
 ---
@@ -151,6 +151,16 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
       "updatedAt": "2027-01-01T08:10:00.000Z"
     }
   ],
+  "routines": [
+    {
+      "id": "rtn_1",
+      "label": "30-minute Zone 2 run (Mon/Wed/Fri)",
+      "endDate": "2027-04-01",
+      "status": "ongoing",
+      "createdAt": "2027-01-01T08:10:00.000Z",
+      "updatedAt": "2027-01-01T08:10:00.000Z"
+    }
+  ],
   "journal": [],
   "private": false,
   "createdAt": "2027-01-01T08:10:00.000Z",
@@ -170,6 +180,7 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 | `status` | `"active" \| "archived"` | Non-cascading |
 | `associations` | `TacticalGoalAssociation[]` | Linked vault files/folders (`source: "filesystem"`) or external sources |
 | `actions` | `TacticalGoalAction[]` | Lightweight planned steps (`status`: `"planned" \| "done" \| "cancelled"`) |
+| `routines` | `TacticalGoalRoutine[]` | Recurring practices within the Tactical Goal (`status`: `"ongoing" \| "stopped"`); optional on legacy files (treated as `[]`) |
 | `journal` | `JournalEntry[]` | Chronological entries |
 | `private` | `boolean` | `false` for plaintext `.json` files |
 | `createdAt` / `updatedAt` | `string` | ISO-8601 timestamps |
@@ -178,5 +189,6 @@ When renaming an item's `title`, rename the file on disk to match `<safe-title>-
 
 - **`JournalEntry`:** `{ id: string, timestamp: ISOString, text: string, updatedAt?: ISOString }` — Human-owned by default; agents must not write, append, or update `journal[]` entries unless explicitly asked (record agent observations and progress in `.kb/` or `workspace/<project>/` instead).
 - **`TacticalGoalAction`:** `{ id: string, label: string, dueAt: null | "YYYY-MM-DD" | "YYYY-MM-DDTHH:mm", status: "planned" | "done" | "cancelled", createdAt: ISOString, updatedAt: ISOString }`
+- **`TacticalGoalRoutine`:** `{ id: string, label: string, endDate: null | "YYYY-MM-DD", status: "ongoing" | "stopped", createdAt: ISOString, updatedAt: ISOString }`
 - **`TacticalGoalAssociation`:** `{ id: string, source: string, kind: string, name: string, reference: string, addedAt: ISOString }`
   - For vault files/folders, use `source: "filesystem"`, `kind: "file" | "folder"`, `name: "<basename>"`, and `reference: "<vault-relative-posix-path>"`. Other `source` strings are preserved for extensibility.

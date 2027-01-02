@@ -408,3 +408,115 @@ test('CLI exit codes and --json output work end-to-end', () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('validateOrganizer accepts tactical goals with omitted routines (legacy) and valid routines', () => {
+  const dir = makeTempDir()
+  try {
+    initVault(dir)
+    const legacy = sampleTacticalGoal({ id: 'tg_legacy', strategicGoalId: null, title: 'Legacy Card' })
+    writeJson(
+      path.join(dir, 'organizer/tactical-goals', `${sanitizeFilenameTitle(legacy.title)}--${legacy.id}.json`),
+      legacy
+    )
+
+    const withRoutines = sampleTacticalGoal({
+      id: 'tg_routines',
+      strategicGoalId: null,
+      title: 'Card With Routines',
+      routines: [
+        {
+          id: 'rtn_1',
+          label: '30m Zone 2 run',
+          endDate: '2027-04-01',
+          status: 'ongoing',
+          createdAt: '2027-01-01T08:10:00.000Z',
+          updatedAt: '2027-01-01T08:10:00.000Z'
+        },
+        {
+          id: 'rtn_2',
+          label: 'Morning stretch',
+          endDate: null,
+          status: 'stopped',
+          createdAt: '2027-01-01T08:10:00.000Z',
+          updatedAt: '2027-01-02T08:10:00.000Z'
+        }
+      ]
+    })
+    writeJson(
+      path.join(
+        dir,
+        'organizer/tactical-goals',
+        `${sanitizeFilenameTitle(withRoutines.title)}--${withRoutines.id}.json`
+      ),
+      withRoutines
+    )
+
+    const res = validateOrganizer(dir)
+    assert.equal(res.ok, true, `Unexpected errors: ${JSON.stringify(res.errors)}`)
+    assert.deepEqual(res.errors, [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('validateOrganizer rejects invalid routines arrays, labels, endDate values, statuses, and timestamps', () => {
+  const dir = makeTempDir()
+  try {
+    initVault(dir)
+    const nonArray = sampleTacticalGoal({
+      id: 'tg_bad_arr',
+      strategicGoalId: null,
+      title: 'Bad Routines Array',
+      routines: 'not-an-array'
+    })
+    writeJson(
+      path.join(dir, 'organizer/tactical-goals', `${sanitizeFilenameTitle(nonArray.title)}--${nonArray.id}.json`),
+      nonArray
+    )
+
+    const badEntries = sampleTacticalGoal({
+      id: 'tg_bad_entries',
+      strategicGoalId: null,
+      title: 'Bad Routine Entries',
+      routines: [
+        {
+          id: 'rtn_1',
+          label: '   ',
+          endDate: '2027-02-30',
+          status: 'paused',
+          createdAt: 'not-a-ts',
+          updatedAt: '2027-02-30T12:00:00.000Z'
+        },
+        {
+          id: 'rtn_2',
+          label: 'Datetime endDate rejected',
+          endDate: '2027-04-01T09:00',
+          status: 'ongoing',
+          createdAt: '2027-01-01T08:10:00.000Z',
+          updatedAt: '2027-01-01T08:10:00.000Z'
+        }
+      ]
+    })
+    writeJson(
+      path.join(
+        dir,
+        'organizer/tactical-goals',
+        `${sanitizeFilenameTitle(badEntries.title)}--${badEntries.id}.json`
+      ),
+      badEntries
+    )
+
+    const res = validateOrganizer(dir)
+    assert.equal(res.ok, false)
+    const msgs = res.errors.map((e) => e.message).join('\n')
+    assert.match(msgs, /`routines` must be an array/u)
+    assert.match(msgs, /`routines\[0\]\.label`/u)
+    assert.match(msgs, /`routines\[0\]\.endDate`/u)
+    assert.match(msgs, /`routines\[0\]\.status`/u)
+    assert.match(msgs, /`routines\[0\]\.createdAt`/u)
+    assert.match(msgs, /`routines\[0\]\.updatedAt`/u)
+    assert.match(msgs, /`routines\[1\]\.endDate`/u)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
